@@ -1,0 +1,3930 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DATA HACKATHON // DOOMSDAY</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800;900&family=Rajdhani:wght@500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg-obsidian: #050806;
+      --panel-charcoal: #0d1410;
+      --panel-elevated: #121d17;
+      --doom-emerald: #00ff66;
+      --doom-teal: #10b981;
+      --doom-deep: #064e3b;
+      --border-gunmetal: #374151;
+      --text-primary: #f3f4f6;
+      --text-muted: #9ca3af;
+      --font-display: 'Orbitron', 'Segoe UI', system-ui, sans-serif;
+      --font-ui: 'Rajdhani', 'Segoe UI', system-ui, sans-serif;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-obsidian);
+      color: var(--text-primary);
+      font-family: var(--font-ui);
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* Fullscreen Physics Canvas */
+    #arena-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      cursor: grab;
+      touch-action: none;
+    }
+
+    #arena-canvas.is-dragging {
+      cursor: grabbing;
+    }
+
+    /* Subtle CRT / Latverian Scanline & Vignette Overlay */
+    .atmosphere-overlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 2;
+      background:
+        radial-gradient(circle at 50% 50%, transparent 45%, rgba(2, 4, 3, 0.72) 100%),
+        repeating-linear-gradient(
+          to bottom,
+          rgba(0, 255, 102, 0.018) 0px,
+          rgba(0, 255, 102, 0.018) 1px,
+          transparent 1px,
+          transparent 4px
+        );
+    }
+
+    /* Optional Top-Left Event Header HUD */
+    .event-hud {
+      position: fixed;
+      top: 22px;
+      left: 28px;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 16px 8px 14px;
+      background: rgba(13, 20, 16, 0.72);
+      border: 1px solid rgba(55, 65, 81, 0.75);
+      border-left: 3px solid var(--doom-emerald);
+      border-radius: 6px;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 0 24px rgba(0, 255, 102, 0.08);
+      transition: opacity 0.25s ease, transform 0.25s ease, border-color 0.2s ease;
+    }
+
+    .event-hud.is-hidden {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(-10px);
+    }
+
+    .event-hud:hover {
+      border-color: rgba(0, 255, 102, 0.55);
+    }
+
+    .hud-pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--doom-emerald);
+      box-shadow: 0 0 10px var(--doom-emerald);
+      flex-shrink: 0;
+      animation: hudPulse 2.4s ease-in-out infinite;
+    }
+
+    @keyframes hudPulse {
+      0%, 100% {
+        opacity: 1;
+        transform: scale(1);
+      }
+      50% {
+        opacity: 0.45;
+        transform: scale(0.8);
+      }
+    }
+
+    .hud-title {
+      font-family: var(--font-display);
+      font-size: clamp(0.95rem, 1.5vw, 1.35rem);
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      color: var(--text-primary);
+      text-shadow: 0 0 14px rgba(0, 255, 102, 0.35);
+      cursor: pointer;
+      outline: none;
+      background: transparent;
+      border: none;
+      min-width: 140px;
+    }
+
+    .hud-title-input {
+      font-family: var(--font-display);
+      font-size: clamp(0.95rem, 1.5vw, 1.35rem);
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      color: var(--doom-emerald);
+      background: rgba(5, 8, 6, 0.9);
+      border: 1px solid var(--doom-emerald);
+      border-radius: 4px;
+      padding: 2px 8px;
+      outline: none;
+      width: 320px;
+      max-width: 60vw;
+    }
+
+    .hud-title-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+
+    .hud-micro-telemetry {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.62rem;
+      letter-spacing: 0.16em;
+      color: rgba(16, 185, 129, 0.72);
+      text-transform: uppercase;
+    }
+
+    /* Top-Center Non-Intrusive Countdown Timer */
+    .countdown-hud {
+      position: fixed;
+      top: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 12;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      padding: 7px 20px 8px;
+      background: rgba(13, 20, 16, 0.72);
+      border: 1px solid rgba(0, 255, 102, 0.45);
+      border-radius: 999px;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 0 24px rgba(0, 255, 102, 0.12);
+      transition: opacity 0.25s ease, transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .countdown-hud.is-hidden {
+      opacity: 0;
+      transform: translateX(-50%) translateY(-12px);
+    }
+
+    .countdown-label {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.62rem;
+      font-weight: 700;
+      letter-spacing: 0.2em;
+      color: var(--doom-teal);
+      text-transform: uppercase;
+    }
+
+    .countdown-digits {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+      font-size: clamp(1.15rem, 2vw, 1.55rem);
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: var(--text-primary);
+      text-shadow: 0 0 12px rgba(0, 255, 102, 0.35);
+      line-height: 1.1;
+    }
+
+    .countdown-hud.is-warning {
+      border-color: rgba(245, 158, 11, 0.85);
+      animation: timerUrgency 1.6s ease-in-out infinite;
+    }
+
+    .countdown-hud.is-warning .countdown-label {
+      color: #fbbf24;
+    }
+
+    .countdown-hud.is-warning .countdown-digits {
+      color: #fde68a;
+      text-shadow: 0 0 14px rgba(245, 158, 11, 0.55);
+    }
+
+    @keyframes timerUrgency {
+      0%, 100% {
+        box-shadow: 0 0 20px rgba(245, 158, 11, 0.22), 0 0 10px rgba(0, 255, 102, 0.15);
+      }
+      50% {
+        box-shadow: 0 0 34px rgba(245, 158, 11, 0.48), 0 0 16px rgba(0, 255, 102, 0.3);
+      }
+    }
+
+    .countdown-hud.is-locked {
+      border-color: var(--doom-emerald);
+      background: rgba(6, 78, 59, 0.65);
+      box-shadow: 0 0 32px rgba(0, 255, 102, 0.35);
+    }
+
+    .countdown-hud.is-locked .countdown-label {
+      color: #ffffff;
+    }
+
+    .countdown-hud.is-locked .countdown-digits {
+      color: var(--doom-emerald);
+      font-size: clamp(0.95rem, 1.5vw, 1.25rem);
+    }
+
+    /* Discreet Top-Right Controls */
+    .top-right-controls {
+      position: fixed;
+      top: 20px;
+      right: 22px;
+      z-index: 25;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .drawer-trigger {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 14px;
+      background: rgba(13, 20, 16, 0.55);
+      border: 1px solid rgba(55, 65, 81, 0.65);
+      border-radius: 8px;
+      color: var(--text-muted);
+      font-family: var(--font-ui);
+      font-size: 0.95rem;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      cursor: pointer;
+      opacity: 0.42;
+      backdrop-filter: blur(8px);
+      transition: opacity 0.2s ease, color 0.2s ease, border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .drawer-trigger:hover,
+    .drawer-trigger:focus-visible,
+    .drawer-trigger.is-active {
+      opacity: 1;
+      color: var(--doom-emerald);
+      background: rgba(13, 20, 16, 0.92);
+      border-color: var(--doom-emerald);
+      box-shadow: 0 0 18px rgba(0, 255, 102, 0.22);
+      outline: none;
+    }
+
+    .drawer-trigger svg {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+    }
+
+    /* Slide-Over Management Drawer */
+    .drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: min(410px, 94vw);
+      z-index: 30;
+      background: rgba(13, 20, 16, 0.96);
+      border-left: 1px solid var(--border-gunmetal);
+      box-shadow: -12px 0 42px rgba(0, 0, 0, 0.85), -2px 0 24px rgba(0, 255, 102, 0.08);
+      backdrop-filter: blur(16px);
+      display: flex;
+      flex-direction: column;
+      transform: translateX(100%);
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .drawer.is-open {
+      transform: translateX(0);
+    }
+
+    .drawer-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 18px 20px;
+      border-bottom: 1px solid var(--border-gunmetal);
+      background: linear-gradient(180deg, rgba(6, 78, 59, 0.22) 0%, transparent 100%);
+    }
+
+    .drawer-header-title {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .drawer-header-title h2 {
+      font-family: var(--font-display);
+      font-size: 1rem;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      color: var(--doom-emerald);
+      text-transform: uppercase;
+    }
+
+    .drawer-header-title span {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      letter-spacing: 0.05em;
+    }
+
+    .icon-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 34px;
+      border-radius: 6px;
+      border: 1px solid var(--border-gunmetal);
+      background: rgba(5, 8, 6, 0.65);
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .icon-btn:hover {
+      color: var(--doom-emerald);
+      border-color: var(--doom-emerald);
+      background: rgba(0, 255, 102, 0.08);
+    }
+
+    .icon-btn.danger:hover {
+      color: #f87171;
+      border-color: #ef4444;
+      background: rgba(239, 68, 68, 0.12);
+    }
+
+    .drawer-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 18px 20px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .drawer-body::-webkit-scrollbar {
+      width: 6px;
+    }
+    .drawer-body::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .drawer-body::-webkit-scrollbar-thumb {
+      background: var(--border-gunmetal);
+      border-radius: 999px;
+    }
+
+    .section-card {
+      background: rgba(5, 8, 6, 0.6);
+      border: 1px solid rgba(55, 65, 81, 0.8);
+      border-radius: 8px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .section-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-display);
+      font-size: 0.74rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      color: var(--doom-teal);
+      text-transform: uppercase;
+    }
+
+    /* Inputs & Buttons */
+    .input-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .text-input,
+    .select-input,
+    .textarea-input {
+      width: 100%;
+      background: var(--panel-charcoal);
+      border: 1px solid var(--border-gunmetal);
+      border-radius: 6px;
+      color: var(--text-primary);
+      font-family: var(--font-ui);
+      font-size: 0.98rem;
+      font-weight: 600;
+      padding: 8px 11px;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .text-input:focus,
+    .select-input:focus,
+    .textarea-input:focus {
+      border-color: var(--doom-emerald);
+      box-shadow: 0 0 0 2px rgba(0, 255, 102, 0.15);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 9px 14px;
+      border-radius: 6px;
+      border: 1px solid var(--border-gunmetal);
+      background: var(--panel-elevated);
+      color: var(--text-primary);
+      font-family: var(--font-ui);
+      font-size: 0.95rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .btn:hover {
+      border-color: var(--doom-teal);
+      color: var(--doom-emerald);
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #064e3b 0%, #065f46 100%);
+      border-color: var(--doom-emerald);
+      color: #ffffff;
+      box-shadow: 0 0 16px rgba(0, 255, 102, 0.18);
+    }
+
+    .btn-primary:hover {
+      background: linear-gradient(135deg, #047857 0%, #10b981 100%);
+      color: #050806;
+      box-shadow: 0 0 22px rgba(0, 255, 102, 0.38);
+    }
+
+    .btn-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    /* Icon Selector Grid */
+    .icon-picker-grid {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 6px;
+    }
+
+    .icon-choice {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 38px;
+      border-radius: 6px;
+      border: 1px solid var(--border-gunmetal);
+      background: var(--panel-charcoal);
+      cursor: pointer;
+      transition: all 0.15s ease;
+      padding: 5px;
+    }
+
+    .icon-choice svg {
+      width: 22px;
+      height: 22px;
+    }
+
+    .icon-choice:hover {
+      border-color: var(--doom-teal);
+    }
+
+    .icon-choice.is-selected {
+      border-color: var(--doom-emerald);
+      background: rgba(0, 255, 102, 0.14);
+      box-shadow: 0 0 12px rgba(0, 255, 102, 0.25);
+    }
+
+    /* Sliders */
+    .slider-group {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .slider-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .slider-header strong {
+      color: var(--doom-emerald);
+      font-family: var(--font-display);
+      font-size: 0.8rem;
+    }
+
+    input[type='range'] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 5px;
+      background: var(--border-gunmetal);
+      border-radius: 999px;
+      outline: none;
+    }
+
+    input[type='range']::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--doom-emerald);
+      border: 2px solid #050806;
+      box-shadow: 0 0 10px var(--doom-emerald);
+      cursor: pointer;
+    }
+
+    input[type='range']::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--doom-emerald);
+      border: 2px solid #050806;
+      box-shadow: 0 0 10px var(--doom-emerald);
+      cursor: pointer;
+    }
+
+    /* Toggle Switch */
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 42px;
+      height: 22px;
+    }
+
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .switch-slider {
+      position: absolute;
+      inset: 0;
+      background: var(--border-gunmetal);
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 0.2s ease;
+    }
+
+    .switch-slider::before {
+      content: '';
+      position: absolute;
+      width: 16px;
+      height: 16px;
+      left: 3px;
+      top: 3px;
+      border-radius: 50%;
+      background: #e5e7eb;
+      transition: transform 0.2s ease, background 0.2s ease;
+    }
+
+    .switch input:checked + .switch-slider {
+      background: var(--doom-deep);
+      border: 1px solid var(--doom-emerald);
+    }
+
+    .switch input:checked + .switch-slider::before {
+      transform: translateX(19px);
+      background: var(--doom-emerald);
+    }
+
+    /* Team List */
+    .team-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 330px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    .team-list::-webkit-scrollbar {
+      width: 5px;
+    }
+    .team-list::-webkit-scrollbar-thumb {
+      background: var(--border-gunmetal);
+      border-radius: 999px;
+    }
+
+    .team-item {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 8px 9px;
+      background: var(--panel-charcoal);
+      border: 1px solid rgba(55, 65, 81, 0.7);
+      border-radius: 6px;
+      transition: border-color 0.15s ease;
+    }
+
+    .team-item:hover {
+      border-color: var(--doom-teal);
+    }
+
+    .team-item-top {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      background: #6b7280;
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12);
+      transition: background-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .status-dot.is-active {
+      background: var(--doom-emerald);
+      box-shadow: 0 0 8px var(--doom-emerald);
+    }
+
+    .status-dot.is-checking {
+      background: #f59e0b;
+      box-shadow: 0 0 8px rgba(245, 158, 11, 0.7);
+    }
+
+    .status-dot.is-error {
+      background: #ef4444;
+      box-shadow: 0 0 8px rgba(239, 68, 68, 0.7);
+    }
+
+    .team-repo-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .team-item-repo {
+      flex: 1;
+      min-width: 0;
+      background: rgba(5, 8, 6, 0.75);
+      border: 1px solid rgba(55, 65, 81, 0.65);
+      border-radius: 4px;
+      color: var(--text-muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.76rem;
+      padding: 5px 8px;
+      outline: none;
+      transition: border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .team-item-repo:focus {
+      border-color: var(--doom-emerald);
+      color: var(--doom-emerald);
+    }
+
+    .team-item-repo::placeholder {
+      color: rgba(156, 163, 175, 0.45);
+    }
+
+    .btn-link {
+      padding: 4px 9px;
+      font-size: 0.74rem;
+      border-radius: 4px;
+      border: 1px solid rgba(16, 185, 129, 0.5);
+      background: rgba(6, 78, 59, 0.45);
+      color: var(--doom-emerald);
+      font-family: var(--font-ui);
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: all 0.15s ease;
+    }
+
+    .btn-link:hover {
+      background: rgba(0, 255, 102, 0.18);
+      border-color: var(--doom-emerald);
+    }
+
+    .repo-feedback-badge {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.73rem;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 4px;
+      line-height: 1.25;
+      letter-spacing: 0.02em;
+    }
+
+    .repo-feedback-badge.is-active {
+      display: inline-flex;
+      color: var(--doom-emerald);
+      background: rgba(6, 78, 59, 0.42);
+      border: 1px solid rgba(0, 255, 102, 0.45);
+    }
+
+    .repo-feedback-badge.is-checking {
+      display: inline-flex;
+      color: #fbbf24;
+      background: rgba(120, 53, 15, 0.35);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+    }
+
+    .repo-feedback-badge.is-error {
+      display: inline-flex;
+      color: #fca5a5;
+      background: rgba(127, 29, 29, 0.4);
+      border: 1px solid rgba(239, 68, 68, 0.55);
+    }
+
+    .icon-btn.bolt {
+      width: 30px;
+      height: 30px;
+      color: var(--doom-emerald);
+      border-color: rgba(16, 185, 129, 0.45);
+    }
+
+    .icon-btn.bolt:hover {
+      background: rgba(0, 255, 102, 0.16);
+      border-color: var(--doom-emerald);
+      box-shadow: 0 0 10px rgba(0, 255, 102, 0.28);
+    }
+
+    .pat-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .pat-status {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .pat-status strong {
+      color: var(--doom-emerald);
+      font-weight: 700;
+    }
+
+    /* Holographic Commit Toast Feed */
+    .commit-feed {
+      position: fixed;
+      bottom: 24px;
+      left: 28px;
+      z-index: 20;
+      display: flex;
+      flex-direction: column-reverse;
+      gap: 10px;
+      width: min(440px, calc(100vw - 56px));
+      pointer-events: none;
+    }
+
+    .commit-toast {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 11px 14px;
+      background: linear-gradient(135deg, rgba(13, 20, 16, 0.92) 0%, rgba(6, 78, 59, 0.45) 100%);
+      border: 1px solid rgba(0, 255, 102, 0.65);
+      border-left: 4px solid var(--doom-emerald);
+      border-radius: 8px;
+      backdrop-filter: blur(12px);
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.75), 0 0 24px rgba(0, 255, 102, 0.18);
+      animation: toastSlideIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      transition: opacity 0.45s ease, transform 0.45s ease;
+    }
+
+    .commit-toast.is-leaving {
+      opacity: 0;
+      transform: translateX(-22px);
+    }
+
+    @keyframes toastSlideIn {
+      from {
+        opacity: 0;
+        transform: translateX(-28px) scale(0.96);
+      }
+      to {
+        opacity: 1;
+        transform: translateX(0) scale(1);
+      }
+    }
+
+    .commit-toast-icon {
+      width: 38px;
+      height: 38px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 8px;
+      background: rgba(5, 8, 6, 0.85);
+      border: 1px solid var(--doom-emerald);
+      box-shadow: 0 0 12px rgba(0, 255, 102, 0.25);
+    }
+
+    .commit-toast-icon svg {
+      width: 24px;
+      height: 24px;
+    }
+
+    .commit-toast-body {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .commit-toast-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .commit-toast-team {
+      font-family: var(--font-display);
+      font-size: 0.85rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: var(--doom-emerald);
+      text-transform: uppercase;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .commit-toast-time {
+      font-family: var(--font-display);
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      color: #050806;
+      background: var(--doom-emerald);
+      padding: 2px 6px;
+      border-radius: 4px;
+      flex-shrink: 0;
+    }
+
+    .commit-toast-msg {
+      font-size: 0.96rem;
+      font-weight: 600;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .commit-toast-author {
+      font-size: 0.8rem;
+      color: var(--doom-teal);
+      font-weight: 600;
+      letter-spacing: 0.03em;
+    }
+
+    /* Bottom-Right Live Commit Leaderboard HUD */
+    .leaderboard-hud {
+      position: fixed;
+      bottom: 24px;
+      right: 22px;
+      width: 264px;
+      max-height: 42vh;
+      z-index: 15;
+      display: flex;
+      flex-direction: column;
+      background: rgba(13, 20, 16, 0.76);
+      border: 1px solid rgba(55, 65, 81, 0.85);
+      border-top: 2px solid var(--doom-emerald);
+      border-radius: 8px;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 10px 32px rgba(0, 0, 0, 0.65), 0 0 20px rgba(0, 255, 102, 0.08);
+      overflow: hidden;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    .leaderboard-hud.is-hidden {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(14px);
+    }
+
+    .leaderboard-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      border-bottom: 1px solid rgba(55, 65, 81, 0.65);
+      background: rgba(6, 78, 59, 0.22);
+    }
+
+    .leaderboard-header span {
+      font-family: var(--font-display);
+      font-size: 0.72rem;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      color: var(--doom-emerald);
+      text-transform: uppercase;
+    }
+
+    .leaderboard-header small {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.65rem;
+      color: var(--text-muted);
+      letter-spacing: 0.08em;
+    }
+
+    .leaderboard-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      padding: 8px;
+      overflow-y: auto;
+    }
+
+    .leaderboard-list::-webkit-scrollbar {
+      width: 4px;
+    }
+    .leaderboard-list::-webkit-scrollbar-thumb {
+      background: var(--border-gunmetal);
+      border-radius: 999px;
+    }
+
+    .lb-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 8px;
+      background: rgba(5, 8, 6, 0.72);
+      border: 1px solid rgba(55, 65, 81, 0.55);
+      border-radius: 5px;
+      will-change: transform;
+    }
+
+    .lb-row.is-leader {
+      border-color: var(--doom-emerald);
+      background: linear-gradient(90deg, rgba(6, 78, 59, 0.55) 0%, rgba(5, 8, 6, 0.85) 100%);
+      box-shadow: 0 0 14px rgba(0, 255, 102, 0.22);
+    }
+
+    .lb-rank {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      width: 24px;
+      flex-shrink: 0;
+    }
+
+    .lb-row.is-leader .lb-rank {
+      color: var(--doom-emerald);
+    }
+
+    .lb-icon {
+      width: 20px;
+      height: 20px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .lb-icon svg {
+      width: 18px;
+      height: 18px;
+    }
+
+    .lb-name {
+      flex: 1;
+      min-width: 0;
+      font-family: var(--font-ui);
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      letter-spacing: 0.03em;
+    }
+
+    .lb-count {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: var(--doom-emerald);
+      flex-shrink: 0;
+    }
+
+    /* Timer Controls in Drawer */
+    .timer-inputs-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .timer-field {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .timer-field label {
+      font-size: 0.74rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .preset-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+
+    .btn-preset {
+      padding: 5px 6px;
+      font-size: 0.78rem;
+    }
+
+    .team-item-icon {
+      width: 26px;
+      height: 26px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(6, 78, 59, 0.35);
+      border: 1px solid rgba(16, 185, 129, 0.4);
+      border-radius: 5px;
+      cursor: pointer;
+    }
+
+    .team-item-icon svg {
+      width: 18px;
+      height: 18px;
+    }
+
+    .team-item-name {
+      flex: 1;
+      min-width: 0;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 4px;
+      color: var(--text-primary);
+      font-family: var(--font-ui);
+      font-size: 0.96rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      padding: 3px 6px;
+      outline: none;
+    }
+
+    .team-item-name:hover {
+      border-color: rgba(55, 65, 81, 0.8);
+    }
+
+    .team-item-name:focus {
+      background: #050806;
+      border-color: var(--doom-emerald);
+      color: var(--doom-emerald);
+    }
+
+    /* Native Modal Dialog for Bulk Import */
+    dialog.doom-modal {
+      margin: auto;
+      width: min(480px, 92vw);
+      background: var(--panel-charcoal);
+      color: var(--text-primary);
+      border: 1px solid var(--doom-emerald);
+      border-radius: 10px;
+      padding: 20px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.9), 0 0 32px rgba(0, 255, 102, 0.15);
+    }
+
+    dialog.doom-modal::backdrop {
+      background: rgba(2, 4, 3, 0.78);
+      backdrop-filter: blur(4px);
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+
+    .modal-header h3 {
+      font-family: var(--font-display);
+      font-size: 0.98rem;
+      letter-spacing: 0.1em;
+      color: var(--doom-emerald);
+      text-transform: uppercase;
+    }
+
+    .modal-hint {
+      font-size: 0.9rem;
+      color: var(--text-muted);
+      margin-bottom: 10px;
+    }
+
+    .textarea-input {
+      min-height: 190px;
+      resize: vertical;
+      line-height: 1.45;
+      font-family: var(--font-ui);
+    }
+
+    .modal-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    .shortcut-hint {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      text-align: center;
+      letter-spacing: 0.04em;
+    }
+
+    kbd {
+      display: inline-block;
+      padding: 1px 6px;
+      font-family: var(--font-display);
+      font-size: 0.72rem;
+      color: var(--doom-emerald);
+      background: #050806;
+      border: 1px solid var(--border-gunmetal);
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="arena-canvas" aria-label="Interactive Hackathon Team Physics Arena"></canvas>
+  <div class="atmosphere-overlay" aria-hidden="true"></div>
+  <div class="commit-feed" id="commit-feed" aria-live="polite" aria-atomic="false"></div>
+
+  <!-- Optional Event Header HUD -->
+  <header class="event-hud" id="event-hud">
+    <span class="hud-pulse-dot" aria-hidden="true"></span>
+    <div class="hud-title-wrap">
+      <button
+        type="button"
+        class="hud-title"
+        id="hud-title-btn"
+        title="Click to edit event title"
+      >DATA HACKATHON // DOOMSDAY</button>
+      <span class="hud-micro-telemetry">LATVERIA DATA GRID // LIVE TELEMETRY</span>
+    </div>
+    <input
+      type="text"
+      class="hud-title-input"
+      id="hud-title-input"
+      maxlength="48"
+      hidden
+      aria-label="Edit event title"
+    />
+  </header>
+
+  <!-- Top-Center Hackathon Countdown Timer -->
+  <div class="countdown-hud" id="countdown-hud" aria-live="off">
+    <span class="countdown-label" id="countdown-label">TIME REMAINING</span>
+    <span class="countdown-digits" id="countdown-digits">24:00:00</span>
+  </div>
+
+  <!-- Discreet Top-Right Quick Controls -->
+  <div class="top-right-controls">
+    <button
+      type="button"
+      class="drawer-trigger"
+      id="leaderboard-quick-toggle"
+      title="Toggle Leaderboard (Press L)"
+      aria-label="Toggle Leaderboard (Press L)"
+      aria-pressed="true"
+    >
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M18 20V10M12 20V4M6 20v-6" />
+      </svg>
+      <span>Ranks</span>
+    </button>
+    <button
+      type="button"
+      class="drawer-trigger"
+      id="drawer-trigger"
+      aria-label="Manage Teams (Press M)"
+      aria-expanded="false"
+      aria-controls="management-drawer"
+    >
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="3" />
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
+      </svg>
+      <span>Manage</span>
+    </button>
+  </div>
+
+  <!-- Bottom-Right Live Commit Leaderboard -->
+  <aside class="leaderboard-hud" id="leaderboard-hud" aria-label="Live Commit Leaderboard">
+    <div class="leaderboard-header">
+      <span>Live Commit Ranks</span>
+      <small>TOP 7</small>
+    </div>
+    <div class="leaderboard-list" id="leaderboard-list"></div>
+  </aside>
+
+  <!-- Live Management Slide-Over Drawer -->
+  <aside class="drawer" id="management-drawer" aria-label="Arena Control Panel">
+    <div class="drawer-header">
+      <div class="drawer-header-title">
+        <h2>Latverian Command</h2>
+        <span id="team-count-label">20 Active Nodes</span>
+      </div>
+      <button type="button" class="icon-btn" id="drawer-close" aria-label="Close drawer">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <path d="M18 6L6 18M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+
+    <div class="drawer-body">
+      <!-- GitHub Live Commit Tracking -->
+      <div class="section-card">
+        <div class="section-label">
+          <span>GitHub Telemetry</span>
+          <span id="poll-rate-badge" style="color: var(--text-muted); font-size: 0.7rem;">60 req/hr</span>
+        </div>
+        <div class="pat-row">
+          <input
+            type="password"
+            class="text-input"
+            id="github-pat-input"
+            placeholder="Optional GitHub PAT (5,000 req/hr)"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <button type="button" class="icon-btn" id="toggle-pat-vis" title="Show/Hide Token" aria-label="Toggle token visibility">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+          </button>
+        </div>
+        <div class="pat-status">
+          <span id="linked-repo-count">0 linked repos</span>
+          <span id="poll-status-text">Idle</span>
+        </div>
+        <label class="toggle-row">
+          <span>Commit Audio Cue</span>
+          <span class="switch">
+            <input type="checkbox" id="toggle-audio" checked />
+            <span class="switch-slider"></span>
+          </span>
+        </label>
+      </div>
+
+      <!-- Quick Display Actions -->
+      <div class="section-card">
+        <div class="section-label">
+          <span>Display &amp; Arena</span>
+        </div>
+        <div class="btn-grid">
+          <button type="button" class="btn btn-primary" id="shockwave-btn">
+            <span>Pulse / Shockwave</span>
+          </button>
+          <button type="button" class="btn" id="fullscreen-btn">
+            <span id="fullscreen-btn-label">Fullscreen</span>
+          </button>
+        </div>
+        <label class="toggle-row">
+          <span>Show Event Header</span>
+          <span class="switch">
+            <input type="checkbox" id="toggle-hud" checked />
+            <span class="switch-slider"></span>
+          </span>
+        </label>
+        <label class="toggle-row">
+          <span>Show Leaderboard</span>
+          <span class="switch">
+            <input type="checkbox" id="toggle-leaderboard" checked />
+            <span class="switch-slider"></span>
+          </span>
+        </label>
+      </div>
+
+      <!-- Hackathon Timer Controls -->
+      <div class="section-card">
+        <div class="section-label">
+          <span>Hackathon Timer</span>
+        </div>
+        <label class="toggle-row">
+          <span>Show Countdown HUD</span>
+          <span class="switch">
+            <input type="checkbox" id="toggle-timer" checked />
+            <span class="switch-slider"></span>
+          </span>
+        </label>
+        <div class="timer-inputs-row">
+          <div class="timer-field">
+            <label for="timer-hours">Hours</label>
+            <input type="number" class="text-input" id="timer-hours" min="0" max="99" value="24" />
+          </div>
+          <div class="timer-field">
+            <label for="timer-minutes">Minutes</label>
+            <input type="number" class="text-input" id="timer-minutes" min="0" max="59" value="0" />
+          </div>
+        </div>
+        <div class="preset-row">
+          <button type="button" class="btn btn-preset" data-preset-hours="2">2H</button>
+          <button type="button" class="btn btn-preset" data-preset-hours="6">6H</button>
+          <button type="button" class="btn btn-preset" data-preset-hours="12">12H</button>
+          <button type="button" class="btn btn-preset" data-preset-hours="24">24H</button>
+        </div>
+        <div class="btn-grid">
+          <button type="button" class="btn btn-primary" id="timer-start-pause">Start</button>
+          <button type="button" class="btn" id="timer-reset">Reset</button>
+        </div>
+      </div>
+
+      <!-- Physics Controls -->
+      <div class="section-card">
+        <div class="section-label">
+          <span>Physics Calibration</span>
+        </div>
+
+        <div class="slider-group">
+          <div class="slider-header">
+            <span>Float Speed</span>
+            <strong id="val-speed">1.0x</strong>
+          </div>
+          <input type="range" id="slider-speed" min="0.2" max="2.5" step="0.1" value="1.0" />
+        </div>
+
+        <div class="slider-group">
+          <div class="slider-header">
+            <span>Node Size</span>
+            <strong id="val-size">80px</strong>
+          </div>
+          <input type="range" id="slider-size" min="56" max="116" step="2" value="80" />
+        </div>
+
+        <div class="slider-group">
+          <div class="slider-header">
+            <span>Bounciness</span>
+            <strong id="val-bounce">0.92</strong>
+          </div>
+          <input type="range" id="slider-bounce" min="0.40" max="1.05" step="0.02" value="0.92" />
+        </div>
+      </div>
+
+      <!-- Add Team -->
+      <div class="section-card">
+        <div class="section-label">
+          <span>Deploy New Team</span>
+        </div>
+        <form id="add-team-form" style="display: flex; flex-direction: column; gap: 10px;">
+          <div class="input-row">
+            <input
+              type="text"
+              class="text-input"
+              id="new-team-name"
+              placeholder="Enter team name..."
+              maxlength="28"
+              required
+            />
+            <button type="submit" class="btn btn-primary">Add</button>
+          </div>
+          <input
+            type="text"
+            class="text-input"
+            id="new-team-repo"
+            placeholder="Optional GitHub repo (owner/repo or URL)"
+            autocomplete="off"
+            spellcheck="false"
+            style="font-size: 0.85rem;"
+          />
+          <div class="icon-picker-grid" id="icon-picker" role="radiogroup" aria-label="Select team emblem"></div>
+        </form>
+      </div>
+
+      <!-- Active Teams List -->
+      <div class="section-card">
+        <div class="section-label">
+          <span>Registered Teams</span>
+          <button type="button" class="btn" id="open-bulk-modal" style="padding: 4px 9px; font-size: 0.78rem;">
+            Bulk Import
+          </button>
+        </div>
+        <div class="team-list" id="team-list"></div>
+      </div>
+
+      <p class="shortcut-hint">
+        Press <kbd>M</kbd> to toggle panel &middot; Drag nodes to fling &middot; Click node to highlight
+      </p>
+    </div>
+  </aside>
+
+  <!-- Bulk Import / Reset Modal -->
+  <dialog class="doom-modal" id="bulk-modal" aria-labelledby="bulk-modal-title">
+    <div class="modal-header">
+      <h3 id="bulk-modal-title">Bulk Import / Reset Roster</h3>
+      <button type="button" class="icon-btn" id="close-bulk-modal" aria-label="Close modal">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <path d="M18 6L6 18M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+    <p class="modal-hint">Paste one team per line as <strong>Team Name</strong> or <strong>Team Name | owner/repo</strong>. Emblems are auto-assigned.</p>
+    <textarea
+      class="textarea-input"
+      id="bulk-textarea"
+      placeholder="STARK LABS | stark-ind/jarvis-core&#10;LATVERIA CORE | doom/latveria-os&#10;QUANTUM RUNNERS&#10;..."
+    ></textarea>
+    <div class="modal-actions">
+      <button type="button" class="btn" id="reset-defaults-btn" style="margin-right: auto;">Reset 20 Defaults</button>
+      <button type="button" class="btn" id="bulk-append-btn">Append</button>
+      <button type="button" class="btn btn-primary" id="bulk-replace-btn">Replace All</button>
+    </div>
+  </dialog>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const STORAGE_KEY = 'doomsday_hackathon_arena_v1';
+
+      // 12 Crisp Custom Doom / Sci-Fi / Mystic SVG Emblems (#00FF66 + #E5E7EB)
+      const ICON_DEFS = [
+        {
+          id: 'doom-mask',
+          label: 'Armored Mask',
+          svg: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M32 6L52 16V34C52 46 42 55 32 58C22 55 12 46 12 34V16L32 6Z" stroke="#E5E7EB" stroke-width="2.8" fill="#064E3B" fill-opacity="0.45"/>
+            <path d="M18 24L29 28L25 33L17 29Z" fill="#00FF66"/>
+            <path d="M46 24L35 28L39 33L47 29Z" fill="#00FF66"/>
+            <path d="M23 41H41M26 46H38M32 10V22" stroke="#E5E7EB" stroke-width="2.4" stroke-linecap="round"/>
+          </svg>`
+        },
+        {
+          id: 'reactor',
+          label: 'Energy Reactor',
+          svg: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="32" cy="32" r="22" stroke="#E5E7EB" stroke-width="2.6" stroke-dasharray="8 5"/>
+            <circle cx="32" cy="32" r="13" stroke="#00FF66" stroke-width="2.8"/>
+            <circle cx="32" cy="32" r="5" fill="#00FF66"/>
+            <path d="M32 6V16M32 48V58M6 32H16M48 32H58" stroke="#E5E7EB" stroke-width="2.6" stroke-linecap="round"/>
+          </svg>`
+        },
+        {
+          id: 'rune-circle',
+          label: 'Rune Circle',
+          svg: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="32" cy="32" r="23" stroke="#00FF66" stroke-width="2.4"/>
+            <polygon points="32,10 51,43 13,43" stroke="#E5E7EB" stroke-width="2.4" fill="none"/>
+            <polygon points="32,54 51,21 13,21" stroke="#00FF66" stroke-width="2" fill="none"/>
+            <circle cx="32" cy="32" r="4" fill="#E5E7EB"/>
+          </svg>`
+        },
+        {
+          id: 'shield',
+          label: 'Citadel Shield',
+          svg: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M32 7L51 14V31C51 43.5 42.5 52.5 32 57C21.5 52.5 13 43.5 13 31V14L32 7Z" stroke="#E5E7EB" stroke-width="2.8" fill="#064E3B" fill-opacity="0.35"/>
+            <path d="M32 14V49M20 26H44" stroke="#00FF66" stroke-width="3" stroke-linecap="round"/>
+            <circle cx="32" cy="26" r="4.5" fill="#E5E7EB"/>
+          </svg>`
+        },
+        {
+          id: 'cyber-skull',
+          label: 'Cyber Skull',
+          svg: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M16 28C16 17.5 23 10 32 10C41 10 48 17.5 48 28V37L42 42V51H22V42L16 37V28Z" stroke="#E5E7EB" stroke-width="2.8" fill="#064E3B" fill-opacity="0.35"/>
+            <circle cx="24.5" cy="29" r="4" fill="#00FF66"/>
+            <circle cx="39.5" cy="29" r="4" fill="#00FF66"/>
+            <path d="M27 44V51M32 44V51M37 44V51M30 37L32 33L34 37" stroke="#E5E7EB" stroke-width="2.4" stroke-linecap="round"/>
+          </svg>`
+        },
+        {
+          id: 'lightning',
+          label: 'Plasma Bolt',
+          svg: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <polygon points="35,7 15,35 30,35 26,57 49,28 34,28" fill="#00FF66" stroke="#E5E7EB" stroke-width="2.4" stroke-linejoin="round"/>
+          </svg>`
+        },
+        {
+          id: 'atom',
+          label: 'Quantum Atom',
+          svg: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <ellipse cx="32" cy="32" rx="24" ry="9.5" transform="rotate(30 32 32)" stroke="#E5E7EB" stroke-width="2.3"/>
+            <ellipse cx="32" cy="32" rx="24" ry="9.5" transform="rotate(-30 32 32)" stroke="#00FF66" stroke-width="2.3"/>
+            <ellipse cx="32" cy="32" rx="24" ry="9.5" transform="rotate(90 32 32)" stroke="#E5E7EB" stroke-width="2.3"/>
+            <circle cx="32" cy="32" r="4.5" fill="#00FF66"/>
+          </svg>`
+        },
+        {
+          id: 'terminal',
+          label: 'Terminal Core',
+          svg: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="9" y="13" width="46" height="38" rx="6" stroke="#E5E7EB" stroke-width="2.8" fill="#064E3B" fill-opacity="0.35"/>
+            <path d="M19 25L28 32L19 39" stroke="#00FF66" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M32 39H45" stroke="#00FF66" stroke-width="3.2" stroke-linecap="round"/>
+          </svg>`
+        },
+        {
+          id: 'microchip',
+          label: 'Neural Chip',
+          svg: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="18" y="18" width="28" height="28" rx="4" stroke="#E5E7EB" stroke-width="2.8" fill="#064E3B" fill-opacity="0.4"/>
+            <rect x="25" y="25" width="14" height="14" rx="2" fill="#00FF66"/>
+            <path d="M24 9V18M32 9V18M40 9V18M24 46V55M32 46V55M40 46V55M9 24H18M9 32H18M9 40H18M46 24H55M46 32H55M46 40H55" stroke="#E5E7EB" stroke-width="2.4" stroke-linecap="round"/>
+          </svg>`
+        },
+        {
+          id: 'visor',
+          label: 'Tactical Visor',
+          svg: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M10 26L20 18H44L54 26L48 41H38L32 35L26 41H16L10 26Z" stroke="#E5E7EB" stroke-width="2.8" fill="#064E3B" fill-opacity="0.45"/>
+            <path d="M16 28H48" stroke="#00FF66" stroke-width="3.2" stroke-linecap="round"/>
+            <circle cx="23" cy="28" r="2.2" fill="#E5E7EB"/>
+            <circle cx="41" cy="28" r="2.2" fill="#E5E7EB"/>
+          </svg>`
+        },
+        {
+          id: 'hex-core',
+          label: 'Hex Matrix',
+          svg: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <polygon points="32,7 53,19.5 53,44.5 32,57 11,44.5 11,19.5" stroke="#E5E7EB" stroke-width="2.8" fill="none"/>
+            <polygon points="32,16 45,23.5 45,40.5 32,48 19,40.5 19,23.5" stroke="#00FF66" stroke-width="2.4" fill="#064E3B" fill-opacity="0.45"/>
+            <circle cx="32" cy="32" r="4.5" fill="#E5E7EB"/>
+          </svg>`
+        },
+        {
+          id: 'gear-core',
+          label: 'Latveria Gear',
+          svg: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="32" cy="32" r="16" stroke="#E5E7EB" stroke-width="3"/>
+            <circle cx="32" cy="32" r="7" fill="#00FF66"/>
+            <path d="M32 7V15M32 49V57M7 32H15M49 32H57M14.3 14.3L20 20M44 44L49.7 49.7M49.7 14.3L44 20M20 44L14.3 49.7" stroke="#00FF66" stroke-width="3.2" stroke-linecap="round"/>
+          </svg>`
+        }
+      ];
+
+      const iconMap = new Map(ICON_DEFS.map((d) => [d.id, d]));
+      const iconImages = new Map();
+
+      function preloadIconImages() {
+        for (const def of ICON_DEFS) {
+          const img = new Image();
+          img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(def.svg);
+          iconImages.set(def.id, img);
+        }
+      }
+      preloadIconImages();
+
+      function parseGitHubRepo(raw) {
+        if (!raw || typeof raw !== 'string') return '';
+        let s = raw.trim();
+        if (!s) return '';
+        s = s.replace(/^https?:\/\/(www\.)?github\.com\//i, '');
+        s = s.replace(/^github\.com\//i, '');
+        s = s.replace(/\.git$/i, '');
+        const parts = s.split('/').filter(Boolean);
+        if (parts.length < 2) return '';
+        const owner = parts[0];
+        const repo = parts[1];
+        if (!/^[A-Za-z0-9_.-]+$/.test(owner) || !/^[A-Za-z0-9_.-]+$/.test(repo)) {
+          return '';
+        }
+        return `${owner}/${repo}`;
+      }
+
+      function makeDefaultTeams() {
+        const list = [];
+        for (let i = 1; i <= 20; i++) {
+          const num = String(i).padStart(2, '0');
+          list.push({
+            id: `team-${Date.now()}-${i}`,
+            name: `TEAM ${num}`,
+            iconId: ICON_DEFS[(i - 1) % ICON_DEFS.length].id,
+            repo: '',
+            commitCount: 0,
+            lastSha: ''
+          });
+        }
+        return list;
+      }
+
+      const DEFAULT_TIMER_MS = 24 * 60 * 60 * 1000;
+
+      const DEFAULT_STATE = {
+        eventTitle: 'DATA HACKATHON // DOOMSDAY',
+        showHud: true,
+        showLeaderboard: true,
+        floatSpeed: 1.0,
+        nodeSize: 80,
+        bounciness: 0.92,
+        githubToken: '',
+        audioEnabled: true,
+        timer: {
+          visible: true,
+          durationMs: DEFAULT_TIMER_MS,
+          remainingMs: DEFAULT_TIMER_MS,
+          targetEndTs: 0,
+          running: false,
+          lockedFired: false
+        },
+        teams: makeDefaultTeams()
+      };
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return structuredClone(DEFAULT_STATE);
+          const parsed = JSON.parse(raw);
+          const rawTitle = typeof parsed.eventTitle === 'string' && parsed.eventTitle.trim()
+            ? parsed.eventTitle
+            : DEFAULT_STATE.eventTitle;
+          const eventTitle = rawTitle === 'HACKATHON // DOOMSDAY' ? DEFAULT_STATE.eventTitle : rawTitle;
+          const pt = parsed.timer || {};
+          const durationMs = Math.max(60000, Number(pt.durationMs) || DEFAULT_TIMER_MS);
+          return {
+            eventTitle,
+            showHud: typeof parsed.showHud === 'boolean' ? parsed.showHud : true,
+            showLeaderboard: typeof parsed.showLeaderboard === 'boolean' ? parsed.showLeaderboard : true,
+            floatSpeed: clamp(Number(parsed.floatSpeed) || 1.0, 0.2, 2.5),
+            nodeSize: clamp(Number(parsed.nodeSize) || 80, 56, 116),
+            bounciness: clamp(Number(parsed.bounciness) || 0.92, 0.4, 1.05),
+            githubToken: typeof parsed.githubToken === 'string' ? parsed.githubToken.trim() : '',
+            audioEnabled: typeof parsed.audioEnabled === 'boolean' ? parsed.audioEnabled : true,
+            timer: {
+              visible: typeof pt.visible === 'boolean' ? pt.visible : true,
+              durationMs,
+              remainingMs: Math.max(0, Number.isFinite(Number(pt.remainingMs)) ? Number(pt.remainingMs) : durationMs),
+              targetEndTs: Math.max(0, Number(pt.targetEndTs) || 0),
+              running: Boolean(pt.running),
+              lockedFired: Boolean(pt.lockedFired)
+            },
+            teams: Array.isArray(parsed.teams) && parsed.teams.length > 0
+              ? parsed.teams.map((t, idx) => ({
+                  id: String(t.id || `team-${idx}-${Date.now()}`),
+                  name: String(t.name || `TEAM ${idx + 1}`).slice(0, 28),
+                  iconId: iconMap.has(t.iconId) ? t.iconId : ICON_DEFS[idx % ICON_DEFS.length].id,
+                  repo: parseGitHubRepo(t.repo || ''),
+                  commitCount: Math.max(0, Number(t.commitCount) || 0),
+                  lastSha: typeof t.lastSha === 'string' ? t.lastSha : ''
+                }))
+              : makeDefaultTeams()
+          };
+        } catch {
+          return structuredClone(DEFAULT_STATE);
+        }
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            eventTitle: state.eventTitle,
+            showHud: state.showHud,
+            showLeaderboard: state.showLeaderboard,
+            floatSpeed: state.floatSpeed,
+            nodeSize: state.nodeSize,
+            bounciness: state.bounciness,
+            githubToken: (state.githubToken || '').trim(),
+            audioEnabled: state.audioEnabled,
+            timer: state.timer,
+            teams: state.teams
+          }));
+        } catch {
+          // Ignore storage quota errors
+        }
+      }
+
+      function clamp(val, min, max) {
+        return Math.max(min, Math.min(max, val));
+      }
+
+      let state = loadState();
+      let selectedIconId = ICON_DEFS[0].id;
+      let highlightedId = null;
+
+      // Canvas Setup
+      const canvas = document.getElementById('arena-canvas');
+      const ctx = canvas.getContext('2d');
+      let width = window.innerWidth;
+      let height = window.innerHeight;
+      let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      function resizeCanvas() {
+        width = window.innerWidth;
+        height = window.innerHeight;
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        initAmbientParticles();
+      }
+
+      // Ambient Drifting Particles
+      let ambientParticles = [];
+      function initAmbientParticles() {
+        const count = Math.min(55, Math.max(22, Math.floor((width * height) / 32000)));
+        ambientParticles = Array.from({ length: count }, () => ({
+          x: Math.random() * width,
+          y: Math.random() * height,
+          vx: (Math.random() - 0.5) * 14,
+          vy: -6 - Math.random() * 14,
+          r: 1 + Math.random() * 2.1,
+          alpha: 0.12 + Math.random() * 0.3
+        }));
+      }
+
+      // Collision Sparks & Shockwaves
+      const effects = [];
+      function spawnCollisionSpark(x, y, intensity = 1) {
+        effects.push({
+          type: 'ripple',
+          x,
+          y,
+          radius: 4,
+          maxRadius: 34 + intensity * 24,
+          life: 1,
+          decay: 2.8,
+          lineWidth: 2.2
+        });
+        const sparkCount = 5;
+        for (let i = 0; i < sparkCount; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const speed = 45 + Math.random() * 90 * intensity;
+          effects.push({
+            type: 'spark',
+            x,
+            y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            r: 1.5 + Math.random() * 1.8,
+            life: 1,
+            decay: 2.6 + Math.random() * 1.2
+          });
+        }
+      }
+
+      function spawnBurst(x, y, maxRadius = 110) {
+        effects.push({
+          type: 'ripple',
+          x,
+          y,
+          radius: 8,
+          maxRadius,
+          life: 1,
+          decay: 1.7,
+          lineWidth: 3
+        });
+        for (let i = 0; i < 14; i++) {
+          const angle = (i / 14) * Math.PI * 2 + Math.random() * 0.25;
+          const speed = 70 + Math.random() * 140;
+          effects.push({
+            type: 'spark',
+            x,
+            y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            r: 2 + Math.random() * 2,
+            life: 1,
+            decay: 1.8 + Math.random() * 0.8
+          });
+        }
+      }
+
+      function spawnCommitShockwave(x, y) {
+        const rings = [
+          { maxRadius: 240, decay: 1.15, lineWidth: 4.5, radius: 10 },
+          { maxRadius: 320, decay: 0.9, lineWidth: 2.8, radius: 4 },
+          { maxRadius: 165, decay: 1.5, lineWidth: 2.2, radius: 14 }
+        ];
+        for (const ring of rings) {
+          effects.push({
+            type: 'ripple',
+            x,
+            y,
+            radius: ring.radius,
+            maxRadius: ring.maxRadius,
+            life: 1,
+            decay: ring.decay,
+            lineWidth: ring.lineWidth
+          });
+        }
+        for (let i = 0; i < 24; i++) {
+          const angle = (i / 24) * Math.PI * 2 + Math.random() * 0.2;
+          const speed = 110 + Math.random() * 210;
+          effects.push({
+            type: 'spark',
+            x,
+            y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            r: 2.2 + Math.random() * 2.4,
+            life: 1,
+            decay: 1.3 + Math.random() * 0.7
+          });
+        }
+      }
+
+      // Physics Bodies mapped to Teams
+      const bodies = new Map();
+
+      function syncBodies() {
+        const activeIds = new Set(state.teams.map((t) => t.id));
+        for (const id of bodies.keys()) {
+          if (!activeIds.has(id)) bodies.delete(id);
+        }
+
+        const r = state.nodeSize / 2;
+        const padX = r + 36;
+        const padTop = r + 28;
+        const padBottom = r + 48;
+
+        state.teams.forEach((team, index) => {
+          if (!bodies.has(team.id)) {
+            const angle = (index / Math.max(1, state.teams.length)) * Math.PI * 2 + Math.random() * 0.5;
+            const speed = (28 + Math.random() * 26) * state.floatSpeed;
+            const x = clamp(padX + Math.random() * Math.max(40, width - padX * 2), padX, width - padX);
+            const y = clamp(padTop + Math.random() * Math.max(40, height - padTop - padBottom), padTop, height - padBottom);
+            bodies.set(team.id, {
+              id: team.id,
+              x,
+              y,
+              vx: Math.cos(angle) * speed,
+              vy: Math.sin(angle) * speed,
+              driftPhase: Math.random() * Math.PI * 2,
+              spawnGlow: 1,
+              surgeTimer: 0,
+              trailTimer: 0,
+              trail: []
+            });
+          }
+        });
+      }
+
+      resizeCanvas();
+      syncBodies();
+      window.addEventListener('resize', resizeCanvas);
+
+      // Pointer Drag & Click-to-Highlight Interaction
+      let dragState = null;
+
+      function getCanvasPoint(e) {
+        const rect = canvas.getBoundingClientRect();
+        return {
+          x: e.clientX - rect.left,
+          y: e.clientY - rect.top
+        };
+      }
+
+      function findNodeAt(x, y) {
+        const hitRadius = state.nodeSize / 2 + 8;
+        for (let i = state.teams.length - 1; i >= 0; i--) {
+          const team = state.teams[i];
+          const body = bodies.get(team.id);
+          if (!body) continue;
+          const dx = x - body.x;
+          const dy = y - body.y;
+          if (dx * dx + dy * dy <= hitRadius * hitRadius) {
+            return body;
+          }
+        }
+        return null;
+      }
+
+      canvas.addEventListener('pointerdown', (e) => {
+        const pt = getCanvasPoint(e);
+        const body = findNodeAt(pt.x, pt.y);
+        if (!body) {
+          highlightedId = null;
+          return;
+        }
+        canvas.setPointerCapture(e.pointerId);
+        canvas.classList.add('is-dragging');
+        dragState = {
+          id: body.id,
+          pointerId: e.pointerId,
+          offsetX: body.x - pt.x,
+          offsetY: body.y - pt.y,
+          startX: pt.x,
+          startY: pt.y,
+          lastX: pt.x,
+          lastY: pt.y,
+          lastTime: performance.now(),
+          throwVx: 0,
+          throwVy: 0,
+          moved: false
+        };
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        if (!dragState || e.pointerId !== dragState.pointerId) return;
+        const body = bodies.get(dragState.id);
+        if (!body) return;
+
+        const pt = getCanvasPoint(e);
+        const now = performance.now();
+        const dt = Math.max(0.008, (now - dragState.lastTime) / 1000);
+
+        if (Math.hypot(pt.x - dragState.startX, pt.y - dragState.startY) > 6) {
+          dragState.moved = true;
+        }
+
+        const nextVx = (pt.x - dragState.lastX) / dt;
+        const nextVy = (pt.y - dragState.lastY) / dt;
+        dragState.throwVx = dragState.throwVx * 0.45 + clamp(nextVx, -1100, 1100) * 0.55;
+        dragState.throwVy = dragState.throwVy * 0.45 + clamp(nextVy, -1100, 1100) * 0.55;
+
+        body.x = pt.x + dragState.offsetX;
+        body.y = pt.y + dragState.offsetY;
+        body.vx = 0;
+        body.vy = 0;
+
+        dragState.lastX = pt.x;
+        dragState.lastY = pt.y;
+        dragState.lastTime = now;
+      });
+
+      function endDrag(e) {
+        if (!dragState || e.pointerId !== dragState.pointerId) return;
+        const body = bodies.get(dragState.id);
+        if (body) {
+          if (dragState.moved) {
+            body.vx = dragState.throwVx;
+            body.vy = dragState.throwVy;
+          } else {
+            highlightedId = highlightedId === body.id ? null : body.id;
+          }
+        }
+        canvas.classList.remove('is-dragging');
+        if (canvas.hasPointerCapture(e.pointerId)) {
+          canvas.releasePointerCapture(e.pointerId);
+        }
+        dragState = null;
+      }
+
+      canvas.addEventListener('pointerup', endDrag);
+      canvas.addEventListener('pointercancel', endDrag);
+
+      // Physics Step
+      function stepPhysics(dt, timeSec) {
+        const radius = state.nodeSize / 2;
+        const targetCruise = 38 * state.floatSpeed;
+        const maxSpeed = 480 * Math.max(0.7, state.floatSpeed);
+        const padX = radius + 16;
+        const padTop = radius + 16;
+        const padBottom = radius + 42; // Room for team name pill below node
+
+        const list = [];
+        for (const team of state.teams) {
+          const b = bodies.get(team.id);
+          if (b) list.push(b);
+        }
+
+        // Integrate & Soft Boundary Collisions
+        for (const b of list) {
+          if (b.spawnGlow > 0) {
+            b.spawnGlow = Math.max(0, b.spawnGlow - dt * 1.4);
+          }
+          if (b.surgeTimer > 0) {
+            b.surgeTimer = Math.max(0, b.surgeTimer - dt * 1.15);
+          }
+          if (b.trailTimer > 0) {
+            b.trailTimer = Math.max(0, b.trailTimer - dt);
+            b.trail.push({ x: b.x, y: b.y, life: 1 });
+            if (b.trail.length > 26) b.trail.shift();
+          }
+          for (let k = b.trail.length - 1; k >= 0; k--) {
+            b.trail[k].life -= dt * 1.8;
+            if (b.trail[k].life <= 0) b.trail.splice(k, 1);
+          }
+
+          if (dragState && dragState.id === b.id) continue;
+
+          // Gentle zero-gravity ambient drift
+          b.driftPhase += dt * 0.65;
+          b.vx += Math.cos(b.driftPhase) * 14 * state.floatSpeed * dt;
+          b.vy += Math.sin(b.driftPhase * 1.17) * 14 * state.floatSpeed * dt;
+
+          // Gently regulate speed toward cruise speed so nodes never stall or fly infinitely fast
+          const speed = Math.hypot(b.vx, b.vy);
+          if (speed > maxSpeed) {
+            const scale = maxSpeed / speed;
+            b.vx *= scale;
+            b.vy *= scale;
+          } else if (speed > targetCruise * 1.4) {
+            const damp = Math.pow(0.65, dt);
+            b.vx *= damp;
+            b.vy *= damp;
+          } else if (speed < targetCruise * 0.55) {
+            const boost = 1 + 0.9 * dt;
+            b.vx *= boost;
+            b.vy *= boost;
+          }
+
+          b.x += b.vx * dt;
+          b.y += b.vy * dt;
+
+          // Soft screen-edge bounce
+          const bounce = Math.min(1.0, state.bounciness);
+          if (b.x < padX) {
+            b.x = padX;
+            b.vx = Math.abs(b.vx) * bounce;
+          } else if (b.x > width - padX) {
+            b.x = width - padX;
+            b.vx = -Math.abs(b.vx) * bounce;
+          }
+
+          if (b.y < padTop) {
+            b.y = padTop;
+            b.vy = Math.abs(b.vy) * bounce;
+          } else if (b.y > height - padBottom) {
+            b.y = height - padBottom;
+            b.vy = -Math.abs(b.vy) * bounce;
+          }
+        }
+
+        // Elastic Circle-to-Circle Collisions
+        const minDist = radius * 2 + 8; // Slight buffer for outer glow
+        const minDistSq = minDist * minDist;
+        const restitution = state.bounciness;
+
+        for (let i = 0; i < list.length; i++) {
+          for (let j = i + 1; j < list.length; j++) {
+            const a = list[i];
+            const b = list[j];
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const distSq = dx * dx + dy * dy;
+
+            if (distSq >= minDistSq) continue;
+
+            const dist = Math.sqrt(distSq) || 0.001;
+            const nx = dx / dist;
+            const ny = dy / dist;
+            const overlap = minDist - dist;
+
+            const aDragged = dragState && dragState.id === a.id;
+            const bDragged = dragState && dragState.id === b.id;
+
+            if (aDragged) {
+              b.x += nx * overlap;
+              b.y += ny * overlap;
+            } else if (bDragged) {
+              a.x -= nx * overlap;
+              a.y -= ny * overlap;
+            } else {
+              a.x -= nx * (overlap * 0.5);
+              a.y -= ny * (overlap * 0.5);
+              b.x += nx * (overlap * 0.5);
+              b.y += ny * (overlap * 0.5);
+            }
+
+            const rvx = b.vx - a.vx;
+            const rvy = b.vy - a.vy;
+            const velAlongNormal = rvx * nx + rvy * ny;
+
+            if (velAlongNormal < 0) {
+              const impulse = -(1 + restitution) * velAlongNormal * 0.5;
+              if (!aDragged) {
+                a.vx -= impulse * nx;
+                a.vy -= impulse * ny;
+              }
+              if (!bDragged) {
+                b.vx += impulse * nx;
+                b.vy += impulse * ny;
+              }
+
+              const impactSpeed = Math.abs(velAlongNormal);
+              if (impactSpeed > 26) {
+                const contactX = a.x + nx * radius;
+                const contactY = a.y + ny * radius;
+                spawnCollisionSpark(contactX, contactY, clamp(impactSpeed / 160, 0.5, 1.5));
+              }
+            }
+          }
+        }
+
+        // Ambient Particles
+        for (const p of ambientParticles) {
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          if (p.y < -10) {
+            p.y = height + 10;
+            p.x = Math.random() * width;
+          }
+          if (p.x < -10) p.x = width + 10;
+          if (p.x > width + 10) p.x = -10;
+        }
+
+        // Effects (Sparks & Ripples)
+        for (let i = effects.length - 1; i >= 0; i--) {
+          const ef = effects[i];
+          ef.life -= ef.decay * dt;
+          if (ef.life <= 0) {
+            effects.splice(i, 1);
+            continue;
+          }
+          if (ef.type === 'ripple') {
+            ef.radius += (ef.maxRadius - ef.radius) * Math.min(1, dt * 8);
+          } else {
+            ef.x += ef.vx * dt;
+            ef.y += ef.vy * dt;
+            ef.vx *= Math.pow(0.15, dt);
+            ef.vy *= Math.pow(0.15, dt);
+          }
+        }
+      }
+
+      // Draw Subtle Hexagonal / Latverian Circuit Grid
+      function drawBackgroundGrid(timeSec) {
+        const hexSize = 68;
+        const hexH = Math.sqrt(3) * hexSize;
+        const stepX = hexSize * 1.5;
+
+        ctx.save();
+        ctx.strokeStyle = 'rgba(16, 185, 129, 0.045)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+
+        for (let col = -1; col * stepX < width + hexSize; col++) {
+          const cx = col * stepX;
+          const yOffset = (col & 1) ? hexH * 0.5 : 0;
+          for (let row = -1; row * hexH < height + hexH; row++) {
+            const cy = row * hexH + yOffset;
+            for (let k = 0; k < 6; k++) {
+              const angle = (Math.PI / 3) * k;
+              const px = cx + hexSize * Math.cos(angle);
+              const py = cy + hexSize * Math.sin(angle);
+              if (k === 0) ctx.moveTo(px, py);
+              else ctx.lineTo(px, py);
+            }
+            ctx.closePath();
+          }
+        }
+        ctx.stroke();
+
+        // Ambient particles
+        for (const p of ambientParticles) {
+          ctx.fillStyle = `rgba(0, 255, 102, ${p.alpha})`;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      function drawHexagonPath(cx, cy, r) {
+        ctx.beginPath();
+        for (let k = 0; k < 6; k++) {
+          const angle = (Math.PI / 3) * k - Math.PI / 6;
+          const px = cx + r * Math.cos(angle);
+          const py = cy + r * Math.sin(angle);
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+      }
+
+      function drawTeamNode(team, body, timeSec) {
+        const baseRadius = state.nodeSize / 2;
+        const surgeWave = body.surgeTimer > 0 ? Math.sin(body.surgeTimer * Math.PI) : 0;
+        const radius = baseRadius * (1 + 0.4 * surgeWave);
+        const isHighlighted = highlightedId === team.id;
+        const isDragged = dragState && dragState.id === team.id;
+        const pulse = 0.5 + 0.5 * Math.sin(timeSec * 2.4 + body.driftPhase);
+        const powerBoost = Math.min(team.commitCount || 0, 40) * 0.45;
+
+        ctx.save();
+
+        // Glowing Plasma Trail (10s after commit)
+        if (body.trail && body.trail.length > 1) {
+          for (let i = 1; i < body.trail.length; i++) {
+            const p0 = body.trail[i - 1];
+            const p1 = body.trail[i];
+            const alpha = Math.max(0, p1.life) * 0.48;
+            ctx.strokeStyle = `rgba(0, 255, 102, ${alpha})`;
+            ctx.lineWidth = Math.max(2, (i / body.trail.length) * baseRadius * 0.55);
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(p0.x, p0.y);
+            ctx.lineTo(p1.x, p1.y);
+            ctx.stroke();
+          }
+        }
+
+        // Outer Aura (intensifies with total commits & surge)
+        const auraRadius = radius + (isHighlighted ? 26 : 12 + pulse * 4) + body.spawnGlow * 18 + powerBoost + surgeWave * 28;
+        const grad = ctx.createRadialGradient(body.x, body.y, radius * 0.35, body.x, body.y, auraRadius);
+        const coreAlpha = surgeWave > 0.1
+          ? 0.55
+          : isHighlighted
+            ? 0.36
+            : Math.min(0.32, 0.16 + (team.commitCount || 0) * 0.004);
+        grad.addColorStop(0, `rgba(0, 255, 102, ${coreAlpha})`);
+        grad.addColorStop(0.65, 'rgba(6, 78, 59, 0.16)');
+        grad.addColorStop(1, 'rgba(5, 8, 6, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(body.x, body.y, auraRadius, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Highlight Target Reticle
+        if (isHighlighted) {
+          ctx.save();
+          ctx.translate(body.x, body.y);
+          ctx.rotate(timeSec * 0.7);
+          ctx.strokeStyle = '#00FF66';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([10, 8]);
+          ctx.beginPath();
+          ctx.arc(0, 0, radius + 11, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Main Metallic Obsidian Core
+        ctx.beginPath();
+        ctx.arc(body.x, body.y, radius, 0, Math.PI * 2);
+        const coreGrad = ctx.createRadialGradient(
+          body.x - radius * 0.25,
+          body.y - radius * 0.25,
+          radius * 0.1,
+          body.x,
+          body.y,
+          radius
+        );
+        coreGrad.addColorStop(0, surgeWave > 0.25 ? '#265E40' : '#13261C');
+        coreGrad.addColorStop(1, '#060B08');
+        ctx.fillStyle = coreGrad;
+        ctx.fill();
+
+        // Outer Glowing Rim (flashes white-emerald on commit surge)
+        ctx.lineWidth = surgeWave > 0.1 ? 3.5 : isHighlighted || isDragged ? 3 : 2;
+        ctx.strokeStyle = surgeWave > 0.35
+          ? '#FFFFFF'
+          : (isHighlighted || surgeWave > 0)
+            ? '#00FF66'
+            : 'rgba(16, 185, 129, 0.85)';
+        ctx.stroke();
+
+        // Subtle Inner Hex Frame
+        drawHexagonPath(body.x, body.y, radius * 0.82);
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = surgeWave > 0.2 ? 'rgba(0, 255, 102, 0.55)' : 'rgba(229, 231, 235, 0.18)';
+        ctx.stroke();
+
+        // Crisp Custom SVG Emblem
+        const img = iconImages.get(team.iconId);
+        if (img && img.complete && img.naturalWidth > 0) {
+          const iconSize = radius * 1.12;
+          ctx.drawImage(img, body.x - iconSize / 2, body.y - iconSize / 2, iconSize, iconSize);
+        }
+
+        // White-Emerald Surge Flash Overlay
+        if (surgeWave > 0.05) {
+          ctx.beginPath();
+          ctx.arc(body.x, body.y, radius, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(0, 255, 102, ${surgeWave * 0.32})`;
+          ctx.fill();
+        }
+
+        // Commit Counter Badge (⚡ N) on top-right shoulder
+        if ((team.commitCount || 0) > 0) {
+          const badgeText = `⚡ ${team.commitCount}`;
+          ctx.font = '800 11px Orbitron, "Segoe UI", sans-serif';
+          const bw = ctx.measureText(badgeText).width + 12;
+          const bh = 19;
+          const bx = body.x + radius * 0.48;
+          const by = body.y - radius * 0.92;
+          ctx.beginPath();
+          ctx.roundRect(bx, by, bw, bh, 999);
+          ctx.fillStyle = 'rgba(5, 8, 6, 0.92)';
+          ctx.fill();
+          ctx.lineWidth = 1.2;
+          ctx.strokeStyle = '#00FF66';
+          ctx.stroke();
+          ctx.fillStyle = '#00FF66';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(badgeText, bx + bw / 2, by + bh / 2 + 0.5);
+        }
+
+        // Team Name Pill Directly Beneath Node
+        const fontSize = clamp(Math.round(state.nodeSize * 0.165), 11, 17);
+        ctx.font = `800 ${fontSize}px Orbitron, "Segoe UI", sans-serif`;
+        const labelText = team.name.toUpperCase();
+        const textMetrics = ctx.measureText(labelText);
+        const pillW = textMetrics.width + 18;
+        const pillH = fontSize + 10;
+        const pillX = body.x - pillW / 2;
+        const pillY = body.y + radius + 8;
+
+        ctx.beginPath();
+        ctx.roundRect(pillX, pillY, pillW, pillH, 5);
+        ctx.fillStyle = isHighlighted ? 'rgba(6, 78, 59, 0.94)' : 'rgba(5, 8, 6, 0.88)';
+        ctx.fill();
+        ctx.lineWidth = isHighlighted || surgeWave > 0.1 ? 1.5 : 1;
+        ctx.strokeStyle = isHighlighted || surgeWave > 0.1 ? '#00FF66' : 'rgba(55, 65, 81, 0.9)';
+        ctx.stroke();
+
+        ctx.fillStyle = isHighlighted || surgeWave > 0.1 ? '#00FF66' : '#F3F4F6';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(labelText, body.x, pillY + pillH / 2 + 0.5);
+
+        ctx.restore();
+      }
+
+      function drawEffects() {
+        ctx.save();
+        for (const ef of effects) {
+          if (ef.type === 'ripple') {
+            ctx.strokeStyle = `rgba(0, 255, 102, ${ef.life * 0.85})`;
+            ctx.lineWidth = ef.lineWidth * ef.life;
+            ctx.beginPath();
+            ctx.arc(ef.x, ef.y, ef.radius, 0, Math.PI * 2);
+            ctx.stroke();
+          } else {
+            ctx.fillStyle = `rgba(0, 255, 102, ${ef.life})`;
+            ctx.beginPath();
+            ctx.arc(ef.x, ef.y, ef.r * ef.life, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
+
+      // Animation Loop
+      let lastFrame = performance.now();
+      function frame(now) {
+        const dt = Math.min(0.05, Math.max(0.001, (now - lastFrame) / 1000));
+        lastFrame = now;
+        const timeSec = now / 1000;
+
+        stepPhysics(dt, timeSec);
+
+        ctx.clearRect(0, 0, width, height);
+        drawBackgroundGrid(timeSec);
+
+        // Draw non-highlighted nodes first, highlighted node on top
+        for (const team of state.teams) {
+          if (team.id === highlightedId) continue;
+          const body = bodies.get(team.id);
+          if (body) drawTeamNode(team, body, timeSec);
+        }
+        if (highlightedId) {
+          const team = state.teams.find((t) => t.id === highlightedId);
+          const body = bodies.get(highlightedId);
+          if (team && body) drawTeamNode(team, body, timeSec);
+        }
+
+        drawEffects();
+        requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+
+      // ================= UI & MANAGEMENT DRAWER =================
+      const drawer = document.getElementById('management-drawer');
+      const drawerTrigger = document.getElementById('drawer-trigger');
+      const drawerClose = document.getElementById('drawer-close');
+      const teamCountLabel = document.getElementById('team-count-label');
+      const teamListEl = document.getElementById('team-list');
+      const iconPickerEl = document.getElementById('icon-picker');
+      const addTeamForm = document.getElementById('add-team-form');
+      const newTeamNameInput = document.getElementById('new-team-name');
+      const newTeamRepoInput = document.getElementById('new-team-repo');
+
+      const githubPatInput = document.getElementById('github-pat-input');
+      const togglePatVisBtn = document.getElementById('toggle-pat-vis');
+      const pollRateBadge = document.getElementById('poll-rate-badge');
+      const linkedRepoCountEl = document.getElementById('linked-repo-count');
+      const pollStatusTextEl = document.getElementById('poll-status-text');
+      const toggleAudioCheckbox = document.getElementById('toggle-audio');
+      const commitFeedEl = document.getElementById('commit-feed');
+
+      const eventHud = document.getElementById('event-hud');
+      const hudTitleBtn = document.getElementById('hud-title-btn');
+      const hudTitleInput = document.getElementById('hud-title-input');
+      const toggleHudCheckbox = document.getElementById('toggle-hud');
+
+      const toggleLeaderboardCheckbox = document.getElementById('toggle-leaderboard');
+      const leaderboardQuickToggle = document.getElementById('leaderboard-quick-toggle');
+      const leaderboardHud = document.getElementById('leaderboard-hud');
+      const leaderboardListEl = document.getElementById('leaderboard-list');
+
+      const countdownHud = document.getElementById('countdown-hud');
+      const countdownLabel = document.getElementById('countdown-label');
+      const countdownDigits = document.getElementById('countdown-digits');
+      const toggleTimerCheckbox = document.getElementById('toggle-timer');
+      const timerHoursInput = document.getElementById('timer-hours');
+      const timerMinutesInput = document.getElementById('timer-minutes');
+      const timerStartPauseBtn = document.getElementById('timer-start-pause');
+      const timerResetBtn = document.getElementById('timer-reset');
+      const timerPresetBtns = document.querySelectorAll('[data-preset-hours]');
+
+      const sliderSpeed = document.getElementById('slider-speed');
+      const sliderSize = document.getElementById('slider-size');
+      const sliderBounce = document.getElementById('slider-bounce');
+      const valSpeed = document.getElementById('val-speed');
+      const valSize = document.getElementById('val-size');
+      const valBounce = document.getElementById('val-bounce');
+
+      const shockwaveBtn = document.getElementById('shockwave-btn');
+      const fullscreenBtn = document.getElementById('fullscreen-btn');
+      const fullscreenBtnLabel = document.getElementById('fullscreen-btn-label');
+
+      const bulkModal = document.getElementById('bulk-modal');
+      const bulkTextarea = document.getElementById('bulk-textarea');
+      const openBulkModalBtn = document.getElementById('open-bulk-modal');
+      const closeBulkModalBtn = document.getElementById('close-bulk-modal');
+      const bulkReplaceBtn = document.getElementById('bulk-replace-btn');
+      const bulkAppendBtn = document.getElementById('bulk-append-btn');
+      const resetDefaultsBtn = document.getElementById('reset-defaults-btn');
+
+      function setDrawerOpen(open) {
+        drawer.classList.toggle('is-open', open);
+        drawerTrigger.classList.toggle('is-active', open);
+        drawerTrigger.setAttribute('aria-expanded', String(open));
+      }
+
+      drawerTrigger.addEventListener('click', () => {
+        setDrawerOpen(!drawer.classList.contains('is-open'));
+      });
+      drawerClose.addEventListener('click', () => setDrawerOpen(false));
+
+      // M and L key shortcuts (when not typing)
+      document.addEventListener('keydown', (e) => {
+        const tag = document.activeElement?.tagName;
+        const isTyping = tag === 'INPUT' || tag === 'TEXTAREA' || document.activeElement?.isContentEditable;
+        if (isTyping) return;
+        if (e.key === 'm' || e.key === 'M') {
+          if (bulkModal.open) return;
+          setDrawerOpen(!drawer.classList.contains('is-open'));
+        } else if (e.key === 'l' || e.key === 'L') {
+          if (bulkModal.open) return;
+          state.showLeaderboard = !state.showLeaderboard;
+          syncLeaderboardUi();
+          saveState();
+        }
+      });
+
+      // Event HUD Title Editing & Toggle
+      function syncHud() {
+        hudTitleBtn.textContent = state.eventTitle;
+        eventHud.classList.toggle('is-hidden', !state.showHud);
+        toggleHudCheckbox.checked = state.showHud;
+      }
+      syncHud();
+
+      toggleHudCheckbox.addEventListener('change', () => {
+        state.showHud = toggleHudCheckbox.checked;
+        syncHud();
+        saveState();
+      });
+
+      hudTitleBtn.addEventListener('click', () => {
+        hudTitleInput.value = state.eventTitle;
+        hudTitleBtn.hidden = true;
+        hudTitleInput.hidden = false;
+        hudTitleInput.focus();
+        hudTitleInput.select();
+      });
+
+      function commitHudTitle() {
+        const val = hudTitleInput.value.trim();
+        if (val) {
+          state.eventTitle = val;
+          saveState();
+        }
+        hudTitleInput.hidden = true;
+        hudTitleBtn.hidden = false;
+        syncHud();
+      }
+
+      hudTitleInput.addEventListener('blur', commitHudTitle);
+      hudTitleInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          commitHudTitle();
+        } else if (e.key === 'Escape') {
+          hudTitleInput.hidden = true;
+          hudTitleBtn.hidden = false;
+        }
+      });
+
+      // Physics Sliders
+      function syncSliders() {
+        sliderSpeed.value = String(state.floatSpeed);
+        sliderSize.value = String(state.nodeSize);
+        sliderBounce.value = String(state.bounciness);
+        valSpeed.textContent = `${state.floatSpeed.toFixed(1)}x`;
+        valSize.textContent = `${state.nodeSize}px`;
+        valBounce.textContent = state.bounciness.toFixed(2);
+      }
+      syncSliders();
+
+      sliderSpeed.addEventListener('input', () => {
+        state.floatSpeed = parseFloat(sliderSpeed.value);
+        valSpeed.textContent = `${state.floatSpeed.toFixed(1)}x`;
+        saveState();
+      });
+
+      sliderSize.addEventListener('input', () => {
+        state.nodeSize = parseInt(sliderSize.value, 10);
+        valSize.textContent = `${state.nodeSize}px`;
+        saveState();
+      });
+
+      sliderBounce.addEventListener('input', () => {
+        state.bounciness = parseFloat(sliderBounce.value);
+        valBounce.textContent = state.bounciness.toFixed(2);
+        saveState();
+      });
+
+      // Pulse / Shockwave
+      shockwaveBtn.addEventListener('click', () => {
+        const cx = width / 2;
+        const cy = height / 2;
+        spawnBurst(cx, cy, Math.max(width, height) * 0.55);
+        for (const body of bodies.values()) {
+          const dx = body.x - cx || (Math.random() - 0.5);
+          const dy = body.y - cy || (Math.random() - 0.5);
+          const dist = Math.hypot(dx, dy) || 1;
+          const force = 340 + Math.random() * 180;
+          body.vx += (dx / dist) * force;
+          body.vy += (dy / dist) * force;
+        }
+      });
+
+      // Fullscreen Toggle
+      function updateFullscreenLabel() {
+        fullscreenBtnLabel.textContent = document.fullscreenElement ? 'Exit Fullscreen' : 'Fullscreen';
+      }
+      document.addEventListener('fullscreenchange', updateFullscreenLabel);
+
+      fullscreenBtn.addEventListener('click', async () => {
+        try {
+          if (!document.fullscreenElement) {
+            await document.documentElement.requestFullscreen();
+          } else {
+            await document.exitFullscreen();
+          }
+        } catch {
+          // Ignore if browser blocks fullscreen
+        }
+      });
+
+      // Icon Picker
+      function renderIconPicker() {
+        iconPickerEl.innerHTML = '';
+        for (const def of ICON_DEFS) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'icon-choice' + (def.id === selectedIconId ? ' is-selected' : '');
+          btn.title = def.label;
+          btn.setAttribute('aria-label', def.label);
+          btn.innerHTML = def.svg;
+          btn.addEventListener('click', () => {
+            selectedIconId = def.id;
+            renderIconPicker();
+
+      // ================= HACKATHON COUNTDOWN TIMER =================
+      function getTimerRemainingMs() {
+        if (state.timer.running) {
+          return Math.max(0, state.timer.targetEndTs - Date.now());
+        }
+        return Math.max(0, state.timer.remainingMs);
+      }
+
+      function formatHms(ms) {
+        const totalSec = Math.ceil(ms / 1000);
+        const h = Math.floor(totalSec / 3600);
+        const m = Math.floor((totalSec % 3600) / 60);
+        const s = totalSec % 60;
+        return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      }
+
+      function syncTimerControls() {
+        toggleTimerCheckbox.checked = state.timer.visible;
+        const totalMin = Math.round(state.timer.durationMs / 60000);
+        timerHoursInput.value = String(Math.floor(totalMin / 60));
+        timerMinutesInput.value = String(totalMin % 60);
+        timerStartPauseBtn.textContent = state.timer.running ? 'Pause' : 'Start';
+      }
+
+      function renderTimerTick() {
+        countdownHud.classList.toggle('is-hidden', !state.timer.visible);
+        const rem = getTimerRemainingMs();
+
+        if (state.timer.running && rem <= 0) {
+          state.timer.running = false;
+          state.timer.remainingMs = 0;
+          if (!state.timer.lockedFired) {
+            state.timer.lockedFired = true;
+            spawnBurst(width / 2, height / 2, Math.max(width, height) * 0.65);
+            for (const body of bodies.values()) {
+              const dx = body.x - width / 2 || 1;
+              const dy = body.y - height / 2 || 1;
+              const dist = Math.hypot(dx, dy) || 1;
+              body.vx += (dx / dist) * 140;
+              body.vy += (dy / dist) * 140;
+            }
+          }
+          saveState();
+          syncTimerControls();
+        }
+
+        const isLocked = rem <= 0;
+        const isWarning = !isLocked && rem <= 10 * 60 * 1000;
+        countdownHud.classList.toggle('is-locked', isLocked);
+        countdownHud.classList.toggle('is-warning', isWarning);
+
+        if (isLocked) {
+          countdownLabel.textContent = 'STATUS // LOCKED';
+          countdownDigits.textContent = 'SUBMISSIONS LOCKED // 00:00:00';
+        } else {
+          countdownLabel.textContent = isWarning ? 'FINAL 10 MINUTES' : 'TIME REMAINING';
+          countdownDigits.textContent = formatHms(rem);
+        }
+      }
+
+      function setTimerDurationMs(ms) {
+        const clampedMs = Math.max(60000, ms);
+        state.timer.durationMs = clampedMs;
+        state.timer.remainingMs = clampedMs;
+        state.timer.targetEndTs = state.timer.running ? Date.now() + clampedMs : 0;
+        state.timer.lockedFired = false;
+        saveState();
+        syncTimerControls();
+        renderTimerTick();
+      }
+
+      toggleTimerCheckbox.addEventListener('change', () => {
+        state.timer.visible = toggleTimerCheckbox.checked;
+        saveState();
+        renderTimerTick();
+      });
+
+      function applyTimerInputs() {
+        const h = clamp(parseInt(timerHoursInput.value, 10) || 0, 0, 99);
+        const m = clamp(parseInt(timerMinutesInput.value, 10) || 0, 0, 59);
+        const ms = (h * 60 + m) * 60 * 1000;
+        if (ms > 0) setTimerDurationMs(ms);
+      }
+
+      timerHoursInput.addEventListener('change', applyTimerInputs);
+      timerMinutesInput.addEventListener('change', applyTimerInputs);
+
+      timerPresetBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const hrs = Number(btn.dataset.presetHours) || 24;
+          setTimerDurationMs(hrs * 3600 * 1000);
+        });
+      });
+
+      timerStartPauseBtn.addEventListener('click', () => {
+        if (state.timer.running) {
+          state.timer.remainingMs = getTimerRemainingMs();
+          state.timer.running = false;
+          state.timer.targetEndTs = 0;
+        } else {
+          if (state.timer.remainingMs <= 0) {
+            state.timer.remainingMs = state.timer.durationMs;
+            state.timer.lockedFired = false;
+          }
+          state.timer.targetEndTs = Date.now() + state.timer.remainingMs;
+          state.timer.running = true;
+        }
+        saveState();
+        syncTimerControls();
+        renderTimerTick();
+      });
+
+      timerResetBtn.addEventListener('click', () => {
+        state.timer.running = false;
+        state.timer.targetEndTs = 0;
+        state.timer.remainingMs = state.timer.durationMs;
+        state.timer.lockedFired = false;
+        saveState();
+        syncTimerControls();
+        renderTimerTick();
+      });
+
+      syncTimerControls();
+      renderTimerTick();
+      setInterval(renderTimerTick, 250);
+
+      // ================= LIVE COMMIT LEADERBOARD =================
+      function syncLeaderboardUi() {
+        leaderboardHud.classList.toggle('is-hidden', !state.showLeaderboard);
+        toggleLeaderboardCheckbox.checked = state.showLeaderboard;
+        leaderboardQuickToggle.classList.toggle('is-active', state.showLeaderboard);
+        leaderboardQuickToggle.setAttribute('aria-pressed', String(state.showLeaderboard));
+      }
+
+      function renderLeaderboard() {
+        const prevTops = new Map();
+        for (const el of leaderboardListEl.children) {
+          if (el.dataset.teamId) {
+            prevTops.set(el.dataset.teamId, el.getBoundingClientRect().top);
+          }
+        }
+
+        const ranked = [...state.teams]
+          .sort((a, b) => (b.commitCount || 0) - (a.commitCount || 0))
+          .slice(0, 7);
+
+        leaderboardListEl.innerHTML = '';
+        ranked.forEach((team, idx) => {
+          const row = document.createElement('div');
+          const isLeader = idx === 0 && (team.commitCount || 0) > 0;
+          row.className = 'lb-row' + (isLeader ? ' is-leader' : '');
+          row.dataset.teamId = team.id;
+
+          const rank = document.createElement('span');
+          rank.className = 'lb-rank';
+          rank.textContent = `#${String(idx + 1).padStart(2, '0')}`;
+
+          const icon = document.createElement('span');
+          icon.className = 'lb-icon';
+          icon.innerHTML = iconMap.get(team.iconId)?.svg || ICON_DEFS[0].svg;
+
+          const name = document.createElement('span');
+          name.className = 'lb-name';
+          name.textContent = team.name;
+
+          const count = document.createElement('span');
+          count.className = 'lb-count';
+          count.textContent = `⚡ ${team.commitCount || 0}`;
+
+          row.append(rank, icon, name, count);
+          leaderboardListEl.appendChild(row);
+        });
+
+        // Smooth FLIP reordering animation
+        for (const el of leaderboardListEl.children) {
+          const oldTop = prevTops.get(el.dataset.teamId);
+          if (oldTop === undefined) continue;
+          const newTop = el.getBoundingClientRect().top;
+          const deltaY = oldTop - newTop;
+          if (Math.abs(deltaY) > 1) {
+            el.style.transition = 'none';
+            el.style.transform = `translateY(${deltaY}px)`;
+            requestAnimationFrame(() => {
+              el.style.transition = 'transform 0.38s cubic-bezier(0.22, 1, 0.36, 1)';
+              el.style.transform = 'translateY(0)';
+            });
+          }
+        }
+      }
+
+      toggleLeaderboardCheckbox.addEventListener('change', () => {
+        state.showLeaderboard = toggleLeaderboardCheckbox.checked;
+        syncLeaderboardUi();
+        saveState();
+      });
+
+      leaderboardQuickToggle.addEventListener('click', () => {
+        state.showLeaderboard = !state.showLeaderboard;
+        syncLeaderboardUi();
+        saveState();
+      });
+
+      syncLeaderboardUi();
+      renderLeaderboard();
+          });
+          iconPickerEl.appendChild(btn);
+        }
+      }
+      renderIconPicker();
+
+      // ================= HACKATHON COUNTDOWN TIMER =================
+      function getTimerRemainingMs() {
+        if (state.timer.running) {
+          return Math.max(0, state.timer.targetEndTs - Date.now());
+        }
+        return Math.max(0, state.timer.remainingMs);
+      }
+
+      function formatHms(ms) {
+        const totalSec = Math.ceil(ms / 1000);
+        const h = Math.floor(totalSec / 3600);
+        const m = Math.floor((totalSec % 3600) / 60);
+        const s = totalSec % 60;
+        return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      }
+
+      function syncTimerControls() {
+        toggleTimerCheckbox.checked = state.timer.visible;
+        const totalMin = Math.round(state.timer.durationMs / 60000);
+        timerHoursInput.value = String(Math.floor(totalMin / 60));
+        timerMinutesInput.value = String(totalMin % 60);
+        timerStartPauseBtn.textContent = state.timer.running ? 'Pause' : 'Start';
+      }
+
+      function renderTimerTick() {
+        countdownHud.classList.toggle('is-hidden', !state.timer.visible);
+        const rem = getTimerRemainingMs();
+
+        if (state.timer.running && rem <= 0) {
+          state.timer.running = false;
+          state.timer.remainingMs = 0;
+          if (!state.timer.lockedFired) {
+            state.timer.lockedFired = true;
+            spawnBurst(width / 2, height / 2, Math.max(width, height) * 0.65);
+            for (const body of bodies.values()) {
+              const dx = body.x - width / 2 || 1;
+              const dy = body.y - height / 2 || 1;
+              const dist = Math.hypot(dx, dy) || 1;
+              body.vx += (dx / dist) * 140;
+              body.vy += (dy / dist) * 140;
+            }
+          }
+          saveState();
+          syncTimerControls();
+        }
+
+        const isLocked = rem <= 0;
+        const isWarning = !isLocked && rem <= 10 * 60 * 1000;
+        countdownHud.classList.toggle('is-locked', isLocked);
+        countdownHud.classList.toggle('is-warning', isWarning);
+
+        if (isLocked) {
+          countdownLabel.textContent = 'STATUS // LOCKED';
+          countdownDigits.textContent = 'SUBMISSIONS LOCKED // 00:00:00';
+        } else {
+          countdownLabel.textContent = isWarning ? 'FINAL 10 MINUTES' : 'TIME REMAINING';
+          countdownDigits.textContent = formatHms(rem);
+        }
+      }
+
+      function setTimerDurationMs(ms) {
+        const clampedMs = Math.max(60000, ms);
+        state.timer.durationMs = clampedMs;
+        state.timer.remainingMs = clampedMs;
+        state.timer.targetEndTs = state.timer.running ? Date.now() + clampedMs : 0;
+        state.timer.lockedFired = false;
+        saveState();
+        syncTimerControls();
+        renderTimerTick();
+      }
+
+      toggleTimerCheckbox.addEventListener('change', () => {
+        state.timer.visible = toggleTimerCheckbox.checked;
+        saveState();
+        renderTimerTick();
+      });
+
+      function applyTimerInputs() {
+        const h = clamp(parseInt(timerHoursInput.value, 10) || 0, 0, 99);
+        const m = clamp(parseInt(timerMinutesInput.value, 10) || 0, 0, 59);
+        const ms = (h * 60 + m) * 60 * 1000;
+        if (ms > 0) setTimerDurationMs(ms);
+      }
+
+      timerHoursInput.addEventListener('change', applyTimerInputs);
+      timerMinutesInput.addEventListener('change', applyTimerInputs);
+
+      timerPresetBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const hrs = Number(btn.dataset.presetHours) || 24;
+          setTimerDurationMs(hrs * 3600 * 1000);
+        });
+      });
+
+      timerStartPauseBtn.addEventListener('click', () => {
+        if (state.timer.running) {
+          state.timer.remainingMs = getTimerRemainingMs();
+          state.timer.running = false;
+          state.timer.targetEndTs = 0;
+        } else {
+          if (state.timer.remainingMs <= 0) {
+            state.timer.remainingMs = state.timer.durationMs;
+            state.timer.lockedFired = false;
+          }
+          state.timer.targetEndTs = Date.now() + state.timer.remainingMs;
+          state.timer.running = true;
+        }
+        saveState();
+        syncTimerControls();
+        renderTimerTick();
+      });
+
+      timerResetBtn.addEventListener('click', () => {
+        state.timer.running = false;
+        state.timer.targetEndTs = 0;
+        state.timer.remainingMs = state.timer.durationMs;
+        state.timer.lockedFired = false;
+        saveState();
+        syncTimerControls();
+        renderTimerTick();
+      });
+
+      syncTimerControls();
+      renderTimerTick();
+      setInterval(renderTimerTick, 250);
+
+      // ================= LIVE COMMIT LEADERBOARD =================
+      function syncLeaderboardUi() {
+        leaderboardHud.classList.toggle('is-hidden', !state.showLeaderboard);
+        toggleLeaderboardCheckbox.checked = state.showLeaderboard;
+        leaderboardQuickToggle.classList.toggle('is-active', state.showLeaderboard);
+        leaderboardQuickToggle.setAttribute('aria-pressed', String(state.showLeaderboard));
+      }
+
+      function renderLeaderboard() {
+        const prevTops = new Map();
+        for (const el of leaderboardListEl.children) {
+          if (el.dataset.teamId) {
+            prevTops.set(el.dataset.teamId, el.getBoundingClientRect().top);
+          }
+        }
+
+        const ranked = [...state.teams]
+          .sort((a, b) => (b.commitCount || 0) - (a.commitCount || 0))
+          .slice(0, 7);
+
+        leaderboardListEl.innerHTML = '';
+        ranked.forEach((team, idx) => {
+          const row = document.createElement('div');
+          const isLeader = idx === 0 && (team.commitCount || 0) > 0;
+          row.className = 'lb-row' + (isLeader ? ' is-leader' : '');
+          row.dataset.teamId = team.id;
+
+          const rank = document.createElement('span');
+          rank.className = 'lb-rank';
+          rank.textContent = `#${String(idx + 1).padStart(2, '0')}`;
+
+          const icon = document.createElement('span');
+          icon.className = 'lb-icon';
+          icon.innerHTML = iconMap.get(team.iconId)?.svg || ICON_DEFS[0].svg;
+
+          const name = document.createElement('span');
+          name.className = 'lb-name';
+          name.textContent = team.name;
+
+          const count = document.createElement('span');
+          count.className = 'lb-count';
+          count.textContent = `⚡ ${team.commitCount || 0}`;
+
+          row.append(rank, icon, name, count);
+          leaderboardListEl.appendChild(row);
+        });
+
+        // Smooth FLIP reordering animation
+        for (const el of leaderboardListEl.children) {
+          const oldTop = prevTops.get(el.dataset.teamId);
+          if (oldTop === undefined) continue;
+          const newTop = el.getBoundingClientRect().top;
+          const deltaY = oldTop - newTop;
+          if (Math.abs(deltaY) > 1) {
+            el.style.transition = 'none';
+            el.style.transform = `translateY(${deltaY}px)`;
+            requestAnimationFrame(() => {
+              el.style.transition = 'transform 0.38s cubic-bezier(0.22, 1, 0.36, 1)';
+              el.style.transform = 'translateY(0)';
+            });
+          }
+        }
+      }
+
+      toggleLeaderboardCheckbox.addEventListener('change', () => {
+        state.showLeaderboard = toggleLeaderboardCheckbox.checked;
+        syncLeaderboardUi();
+        saveState();
+      });
+
+      leaderboardQuickToggle.addEventListener('click', () => {
+        state.showLeaderboard = !state.showLeaderboard;
+        syncLeaderboardUi();
+        saveState();
+      });
+
+      syncLeaderboardUi();
+      renderLeaderboard();
+
+      // ================= AUDIO SYNTH, TOASTS & COMMIT CELEBRATION =================
+      let audioCtx = null;
+
+      function playCommitSynth() {
+        if (!state.audioEnabled) return;
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+          if (!audioCtx) audioCtx = new AudioCtx();
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+
+          const now = audioCtx.currentTime;
+
+          // Low-end sub surge
+          const subOsc = audioCtx.createOscillator();
+          const subGain = audioCtx.createGain();
+          subOsc.type = 'sine';
+          subOsc.frequency.setValueAtTime(110, now);
+          subOsc.frequency.exponentialRampToValueAtTime(46, now + 0.42);
+          subGain.gain.setValueAtTime(0.001, now);
+          subGain.gain.linearRampToValueAtTime(0.22, now + 0.03);
+          subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.46);
+          subOsc.connect(subGain);
+          subGain.connect(audioCtx.destination);
+          subOsc.start(now);
+          subOsc.stop(now + 0.48);
+
+          // Emerald harmonic shimmer
+          const shimmerOsc = audioCtx.createOscillator();
+          const shimmerFilter = audioCtx.createBiquadFilter();
+          const shimmerGain = audioCtx.createGain();
+          shimmerOsc.type = 'triangle';
+          shimmerOsc.frequency.setValueAtTime(220, now);
+          shimmerOsc.frequency.exponentialRampToValueAtTime(440, now + 0.28);
+          shimmerFilter.type = 'lowpass';
+          shimmerFilter.frequency.setValueAtTime(1400, now);
+          shimmerFilter.frequency.exponentialRampToValueAtTime(320, now + 0.4);
+          shimmerGain.gain.setValueAtTime(0.001, now);
+          shimmerGain.gain.linearRampToValueAtTime(0.11, now + 0.025);
+          shimmerGain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+          shimmerOsc.connect(shimmerFilter);
+          shimmerFilter.connect(shimmerGain);
+          shimmerGain.connect(audioCtx.destination);
+          shimmerOsc.start(now);
+          shimmerOsc.stop(now + 0.44);
+        } catch {
+          // Ignore audio context errors
+        }
+      }
+
+      function showCommitToast(team, message, author) {
+        if (!commitFeedEl) return;
+        while (commitFeedEl.children.length >= 3) {
+          commitFeedEl.removeChild(commitFeedEl.firstElementChild);
+        }
+
+        const toast = document.createElement('div');
+        toast.className = 'commit-toast';
+
+        const iconWrap = document.createElement('div');
+        iconWrap.className = 'commit-toast-icon';
+        iconWrap.innerHTML = iconMap.get(team.iconId)?.svg || ICON_DEFS[0].svg;
+
+        const body = document.createElement('div');
+        body.className = 'commit-toast-body';
+
+        const top = document.createElement('div');
+        top.className = 'commit-toast-top';
+
+        const teamSpan = document.createElement('span');
+        teamSpan.className = 'commit-toast-team';
+        teamSpan.textContent = team.name;
+
+        const timeSpan = document.createElement('span');
+        timeSpan.className = 'commit-toast-time';
+        timeSpan.textContent = 'JUST NOW';
+        top.append(teamSpan, timeSpan);
+
+        const msgDiv = document.createElement('div');
+        msgDiv.className = 'commit-toast-msg';
+        msgDiv.textContent = message || 'Pushed new commit to main';
+
+        const authorDiv = document.createElement('div');
+        authorDiv.className = 'commit-toast-author';
+        authorDiv.textContent = `@${String(author || 'latveria-dev').replace(/^@/, '')} · ⚡ ${team.commitCount}`;
+
+        body.append(top, msgDiv, authorDiv);
+        toast.append(iconWrap, body);
+        commitFeedEl.appendChild(toast);
+
+        setTimeout(() => {
+          toast.classList.add('is-leaving');
+          setTimeout(() => toast.remove(), 480);
+        }, 6000);
+      }
+
+      function triggerCommitEffect(team, message, author, incrementBy = 1) {
+        team.commitCount = (team.commitCount || 0) + incrementBy;
+        saveState();
+
+        const body = bodies.get(team.id);
+        if (body) {
+          body.surgeTimer = 1.0;
+          body.trailTimer = 10.0;
+          spawnCommitShockwave(body.x, body.y);
+
+          // Gently push nearby team nodes outward
+          const pushRadius = 340;
+          for (const other of bodies.values()) {
+            if (other.id === body.id) continue;
+            const dx = other.x - body.x;
+            const dy = other.y - body.y;
+            const dist = Math.hypot(dx, dy) || 1;
+            if (dist < pushRadius) {
+              const strength = (1 - dist / pushRadius) * 190;
+              other.vx += (dx / dist) * strength;
+              other.vy += (dy / dist) * strength;
+            }
+          }
+        }
+
+        showCommitToast(team, message, author);
+        playCommitSynth();
+        renderLeaderboard();
+      }
+
+      // ================= GITHUB STAGGERED POLLING ENGINE =================
+      const repoStatuses = new Map(); // teamId -> { status: 'idle'|'checking'|'active'|'error', detail: string }
+      let pollCursor = 0;
+      let pollTimerId = null;
+      let rateLimitResetMs = 0;
+
+      function syncTelemetryUi() {
+        githubPatInput.value = state.githubToken;
+        toggleAudioCheckbox.checked = state.audioEnabled;
+        pollRateBadge.textContent = state.githubToken ? '5,000 req/hr' : '60 req/hr';
+        pollRateBadge.style.color = state.githubToken ? 'var(--doom-emerald)' : 'var(--text-muted)';
+        const linkedCount = state.teams.filter((t) => Boolean(t.repo)).length;
+        linkedRepoCountEl.textContent = `${linkedCount} linked ${linkedCount === 1 ? 'repo' : 'repos'}`;
+        if (linkedCount === 0) {
+          pollStatusTextEl.textContent = 'Idle';
+        } else if (Date.now() < rateLimitResetMs) {
+          pollStatusTextEl.textContent = 'Rate-limit cooldown';
+        } else {
+          pollStatusTextEl.textContent = 'Polling active';
+        }
+      }
+
+      githubPatInput.addEventListener('input', () => {
+        state.githubToken = githubPatInput.value.trim();
+        rateLimitResetMs = 0;
+        saveState();
+        syncTelemetryUi();
+      });
+
+      togglePatVisBtn.addEventListener('click', () => {
+        githubPatInput.type = githubPatInput.type === 'password' ? 'text' : 'password';
+      });
+
+      toggleAudioCheckbox.addEventListener('change', () => {
+        state.audioEnabled = toggleAudioCheckbox.checked;
+        saveState();
+      });
+
+      function updateTeamStatusDot(teamId) {
+        const info = repoStatuses.get(teamId) || { status: 'idle', detail: 'No repo linked', badgeText: '' };
+        const dot = teamListEl.querySelector(`.status-dot[data-team-id="${teamId}"]`);
+        if (dot) {
+          dot.className = 'status-dot' + (info.status !== 'idle' ? ` is-${info.status}` : '');
+          dot.title = info.detail;
+        }
+        const badge = teamListEl.querySelector(`.repo-feedback-badge[data-team-id="${teamId}"]`);
+        if (badge) {
+          badge.className = 'repo-feedback-badge' + (info.status !== 'idle' ? ` is-${info.status}` : '');
+          badge.textContent = info.badgeText || '';
+        }
+      }
+
+      function buildGitHubHeaders() {
+        const headers = { Accept: 'application/vnd.github+json' };
+        const token = typeof state.githubToken === 'string' ? state.githubToken.trim() : '';
+        if (token && token.length > 0) {
+          headers.Authorization = `Bearer ${token}`;
+        }
+        return headers;
+      }
+
+      function formatGitHubError(res, repo) {
+        if (res.status === 401) return '401 Invalid/Expired Token — Clear or update GitHub Token';
+        if (res.status === 404) return '404 Repo Not Found / Private';
+        if (res.status === 403 || res.status === 429) return '403 Rate Limit Exceeded — Add Token';
+        return `HTTP ${res.status} (${repo})`;
+      }
+
+      function pulseNodeConfirmation(teamId) {
+        const body = bodies.get(teamId);
+        if (body) {
+          body.spawnGlow = 1.0;
+          spawnBurst(body.x, body.y, 75);
+        }
+      }
+
+      async function verifyTeamRepo(team) {
+        if (!team || !team.repo) return;
+        repoStatuses.set(team.id, {
+          status: 'checking',
+          detail: `Verifying ${team.repo}...`,
+          badgeText: 'Verifying...'
+        });
+        updateTeamStatusDot(team.id);
+
+        try {
+          const res = await fetch(
+            `https://api.github.com/repos/${team.repo}/commits?per_page=1`,
+            { headers: buildGitHubHeaders(), cache: 'no-store' }
+          );
+
+          if (!res.ok) {
+            const errMsg = formatGitHubError(res, team.repo);
+            if (res.status === 403 || res.status === 429) {
+              const resetSec = res.headers.get('X-RateLimit-Reset');
+              rateLimitResetMs = resetSec ? Number(resetSec) * 1000 : Date.now() + 60000;
+            }
+            repoStatuses.set(team.id, { status: 'error', detail: errMsg, badgeText: errMsg });
+            updateTeamStatusDot(team.id);
+            syncTelemetryUi();
+            return;
+          }
+
+          const commits = await res.json();
+          const latestSha = Array.isArray(commits) && commits[0]?.sha ? commits[0].sha : '';
+          const shortSha = latestSha ? latestSha.slice(0, 7) : 'empty';
+          if (latestSha && !team.lastSha) {
+            team.lastSha = latestSha;
+            saveState();
+          }
+
+          repoStatuses.set(team.id, {
+            status: 'active',
+            detail: `Connected: ${team.repo} (${shortSha})`,
+            badgeText: `Connected · ${shortSha}`
+          });
+          updateTeamStatusDot(team.id);
+          pulseNodeConfirmation(team.id);
+          syncTelemetryUi();
+        } catch {
+          const errMsg = `Network Error (${team.repo})`;
+          repoStatuses.set(team.id, { status: 'error', detail: errMsg, badgeText: errMsg });
+          updateTeamStatusDot(team.id);
+        }
+      }
+
+      async function pollTeamRepo(team) {
+        if (!team || !team.repo) return;
+        if (Date.now() < rateLimitResetMs) return;
+
+        const prev = repoStatuses.get(team.id);
+        if (!prev || prev.status === 'idle') {
+          repoStatuses.set(team.id, {
+            status: 'checking',
+            detail: `Checking ${team.repo}...`,
+            badgeText: 'Checking...'
+          });
+          updateTeamStatusDot(team.id);
+        }
+
+        try {
+          const res = await fetch(
+            `https://api.github.com/repos/${team.repo}/commits?per_page=5`,
+            { headers: buildGitHubHeaders(), cache: 'no-store' }
+          );
+
+          const remaining = res.headers.get('X-RateLimit-Remaining');
+          const resetSec = res.headers.get('X-RateLimit-Reset');
+          if ((res.status === 403 || res.status === 429) && (remaining === '0' || !remaining)) {
+            const errMsg = formatGitHubError(res, team.repo);
+            rateLimitResetMs = resetSec ? Number(resetSec) * 1000 : Date.now() + 60000;
+            repoStatuses.set(team.id, { status: 'error', detail: errMsg, badgeText: errMsg });
+            updateTeamStatusDot(team.id);
+            syncTelemetryUi();
+            return;
+          }
+
+          if (!res.ok) {
+            const errMsg = formatGitHubError(res, team.repo);
+            repoStatuses.set(team.id, { status: 'error', detail: errMsg, badgeText: errMsg });
+            updateTeamStatusDot(team.id);
+            return;
+          }
+
+          const commits = await res.json();
+          const latest = Array.isArray(commits) ? commits[0] : null;
+          const latestSha = latest?.sha || '';
+          const shortSha = latestSha ? latestSha.slice(0, 7) : 'empty';
+
+          repoStatuses.set(team.id, {
+            status: 'active',
+            detail: `Connected: ${team.repo} (${shortSha})`,
+            badgeText: `Connected · ${shortSha}`
+          });
+          updateTeamStatusDot(team.id);
+
+          if (!latestSha) return;
+
+          if (!team.lastSha) {
+            // Silent baseline capture on initial load
+            team.lastSha = latestSha;
+            saveState();
+            return;
+          }
+
+          if (team.lastSha !== latestSha) {
+            let newCount = commits.findIndex((c) => c.sha === team.lastSha);
+            if (newCount <= 0) newCount = 1;
+            team.lastSha = latestSha;
+
+            const rawMsg = latest.commit?.message || 'New commit pushed';
+            const firstLine = rawMsg.split(/\r?\n/)[0].trim();
+            const author = latest.author?.login || latest.commit?.author?.name || 'developer';
+            triggerCommitEffect(team, firstLine, author, newCount);
+          }
+        } catch {
+          const errMsg = `Network Error (${team.repo})`;
+          repoStatuses.set(team.id, { status: 'error', detail: errMsg, badgeText: errMsg });
+          updateTeamStatusDot(team.id);
+        }
+      }
+
+      function scheduleNextPoll() {
+        if (pollTimerId) clearTimeout(pollTimerId);
+        const linked = state.teams.filter((t) => Boolean(t.repo));
+        const delay = state.githubToken ? 2000 : 5000;
+        pollTimerId = setTimeout(async () => {
+          if (linked.length > 0) {
+            const team = linked[pollCursor % linked.length];
+            pollCursor = (pollCursor + 1) % linked.length;
+            await pollTeamRepo(team);
+          }
+          syncTelemetryUi();
+          scheduleNextPoll();
+        }, delay);
+      }
+
+      syncTelemetryUi();
+      scheduleNextPoll();
+
+      // Team List Rendering
+      function renderTeamList() {
+        teamCountLabel.textContent = `${state.teams.length} Active ${state.teams.length === 1 ? 'Node' : 'Nodes'}`;
+        teamListEl.innerHTML = '';
+
+        for (const team of state.teams) {
+          const row = document.createElement('div');
+          row.className = 'team-item';
+
+          const topRow = document.createElement('div');
+          topRow.className = 'team-item-top';
+
+          const statusDot = document.createElement('span');
+          const info = team.repo
+            ? (repoStatuses.get(team.id) || { status: 'checking', detail: `Queued: ${team.repo}` })
+            : { status: 'idle', detail: 'No GitHub repo linked' };
+          statusDot.className = 'status-dot' + (info.status !== 'idle' ? ` is-${info.status}` : '');
+          statusDot.dataset.teamId = team.id;
+          statusDot.title = info.detail;
+
+          const iconBtn = document.createElement('button');
+          iconBtn.type = 'button';
+          iconBtn.className = 'team-item-icon';
+          iconBtn.title = 'Cycle emblem';
+          iconBtn.innerHTML = iconMap.get(team.iconId)?.svg || ICON_DEFS[0].svg;
+          iconBtn.addEventListener('click', () => {
+            const curIdx = ICON_DEFS.findIndex((d) => d.id === team.iconId);
+            const nextDef = ICON_DEFS[(curIdx + 1) % ICON_DEFS.length];
+            team.iconId = nextDef.id;
+            iconBtn.innerHTML = nextDef.svg;
+            saveState();
+            renderLeaderboard();
+          });
+
+          const nameInput = document.createElement('input');
+          nameInput.type = 'text';
+          nameInput.className = 'team-item-name';
+          nameInput.value = team.name;
+          nameInput.maxLength = 28;
+          nameInput.setAttribute('aria-label', `Rename ${team.name}`);
+
+          const commitRename = () => {
+            const trimmed = nameInput.value.trim();
+            if (trimmed) {
+              team.name = trimmed;
+              saveState();
+            } else {
+              nameInput.value = team.name;
+            }
+          };
+          nameInput.addEventListener('input', () => {
+            const trimmed = nameInput.value.trim();
+            if (trimmed) {
+              team.name = trimmed;
+              saveState();
+              renderLeaderboard();
+            }
+          });
+          nameInput.addEventListener('blur', commitRename);
+          nameInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') nameInput.blur();
+          });
+
+          const simBtn = document.createElement('button');
+          simBtn.type = 'button';
+          simBtn.className = 'icon-btn bolt';
+          simBtn.title = `Simulate commit for ${team.name}`;
+          simBtn.setAttribute('aria-label', `Simulate commit for ${team.name}`);
+          simBtn.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2L4 14h7l-1 8 10-12h-7l0-8z"/></svg>`;
+          simBtn.addEventListener('click', () => {
+            const sampleMsgs = [
+              'feat: wire up Latverian core telemetry',
+              'fix: stabilize plasma reactor flux',
+              'perf: optimize neural inference pipeline',
+              'chore: deploy production build to arena'
+            ];
+            const msg = sampleMsgs[Math.floor(Math.random() * sampleMsgs.length)];
+            triggerCommitEffect(team, msg, 'doom-ops', 1);
+          });
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'icon-btn danger';
+          delBtn.title = `Remove ${team.name}`;
+          delBtn.setAttribute('aria-label', `Remove ${team.name}`);
+          delBtn.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>`;
+          delBtn.addEventListener('click', () => {
+            const body = bodies.get(team.id);
+            if (body) spawnBurst(body.x, body.y, 70);
+            state.teams = state.teams.filter((t) => t.id !== team.id);
+            repoStatuses.delete(team.id);
+            if (highlightedId === team.id) highlightedId = null;
+            syncBodies();
+            syncTelemetryUi();
+            renderTeamList();
+            saveState();
+          });
+
+          topRow.append(statusDot, iconBtn, nameInput, simBtn, delBtn);
+
+          const repoRow = document.createElement('div');
+          repoRow.className = 'team-repo-row';
+
+          const repoInput = document.createElement('input');
+          repoInput.type = 'text';
+          repoInput.className = 'team-item-repo';
+          repoInput.value = team.repo || '';
+          repoInput.placeholder = 'owner/repo or GitHub URL';
+          repoInput.autocomplete = 'off';
+          repoInput.spellcheck = false;
+          repoInput.setAttribute('aria-label', `GitHub repo for ${team.name}`);
+
+          const linkBtn = document.createElement('button');
+          linkBtn.type = 'button';
+          linkBtn.className = 'btn-link';
+          linkBtn.textContent = 'Link';
+          linkBtn.title = `Save and verify GitHub repo for ${team.name}`;
+
+          const feedbackBadge = document.createElement('div');
+          feedbackBadge.className = 'repo-feedback-badge' + (info.status !== 'idle' && info.badgeText ? ` is-${info.status}` : '');
+          feedbackBadge.dataset.teamId = team.id;
+          feedbackBadge.textContent = info.badgeText || '';
+
+          const commitAndVerifyRepo = (forceVerify = false) => {
+            const rawVal = repoInput.value.trim();
+            if (!rawVal) {
+              if (team.repo) {
+                team.repo = '';
+                team.lastSha = '';
+                saveState();
+                syncTelemetryUi();
+              }
+              repoStatuses.set(team.id, { status: 'idle', detail: 'No GitHub repo linked', badgeText: '' });
+              updateTeamStatusDot(team.id);
+              return;
+            }
+
+            const normalized = parseGitHubRepo(rawVal);
+            if (!normalized) {
+              if (team.repo) {
+                team.repo = '';
+                team.lastSha = '';
+                saveState();
+                syncTelemetryUi();
+              }
+              repoStatuses.set(team.id, {
+                status: 'error',
+                detail: 'Invalid Format — use owner/repo or GitHub URL',
+                badgeText: 'Invalid Format'
+              });
+              updateTeamStatusDot(team.id);
+              return;
+            }
+
+            const changed = normalized !== team.repo;
+            repoInput.value = normalized;
+            if (changed) {
+              team.repo = normalized;
+              team.lastSha = '';
+              saveState();
+              syncTelemetryUi();
+            }
+            if (changed || forceVerify) {
+              verifyTeamRepo(team);
+            }
+          };
+
+          repoInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              commitAndVerifyRepo(true);
+            }
+          });
+          repoInput.addEventListener('blur', () => commitAndVerifyRepo(false));
+          linkBtn.addEventListener('click', () => commitAndVerifyRepo(true));
+
+          repoRow.append(repoInput, linkBtn);
+          row.append(topRow, repoRow, feedbackBadge);
+          teamListEl.appendChild(row);
+        }
+        renderLeaderboard();
+      }
+      renderTeamList();
+
+      // Add Team Form
+      addTeamForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = newTeamNameInput.value.trim();
+        if (!name) return;
+
+        const repo = parseGitHubRepo(newTeamRepoInput.value);
+        const id = `team-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        const newTeam = {
+          id,
+          name,
+          iconId: selectedIconId,
+          repo,
+          commitCount: 0,
+          lastSha: ''
+        };
+        state.teams.push(newTeam);
+
+        // Auto-advance selected icon for convenience
+        const curIdx = ICON_DEFS.findIndex((d) => d.id === selectedIconId);
+        selectedIconId = ICON_DEFS[(curIdx + 1) % ICON_DEFS.length].id;
+
+        newTeamNameInput.value = '';
+        newTeamRepoInput.value = '';
+        syncBodies();
+        const spawned = bodies.get(id);
+        if (spawned) {
+          spawned.x = width * (0.3 + Math.random() * 0.4);
+          spawned.y = height * (0.3 + Math.random() * 0.4);
+          spawnBurst(spawned.x, spawned.y, 120);
+        }
+
+        renderIconPicker();
+
+      // ================= HACKATHON COUNTDOWN TIMER =================
+      function getTimerRemainingMs() {
+        if (state.timer.running) {
+          return Math.max(0, state.timer.targetEndTs - Date.now());
+        }
+        return Math.max(0, state.timer.remainingMs);
+      }
+
+      function formatHms(ms) {
+        const totalSec = Math.ceil(ms / 1000);
+        const h = Math.floor(totalSec / 3600);
+        const m = Math.floor((totalSec % 3600) / 60);
+        const s = totalSec % 60;
+        return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      }
+
+      function syncTimerControls() {
+        toggleTimerCheckbox.checked = state.timer.visible;
+        const totalMin = Math.round(state.timer.durationMs / 60000);
+        timerHoursInput.value = String(Math.floor(totalMin / 60));
+        timerMinutesInput.value = String(totalMin % 60);
+        timerStartPauseBtn.textContent = state.timer.running ? 'Pause' : 'Start';
+      }
+
+      function renderTimerTick() {
+        countdownHud.classList.toggle('is-hidden', !state.timer.visible);
+        const rem = getTimerRemainingMs();
+
+        if (state.timer.running && rem <= 0) {
+          state.timer.running = false;
+          state.timer.remainingMs = 0;
+          if (!state.timer.lockedFired) {
+            state.timer.lockedFired = true;
+            spawnBurst(width / 2, height / 2, Math.max(width, height) * 0.65);
+            for (const body of bodies.values()) {
+              const dx = body.x - width / 2 || 1;
+              const dy = body.y - height / 2 || 1;
+              const dist = Math.hypot(dx, dy) || 1;
+              body.vx += (dx / dist) * 140;
+              body.vy += (dy / dist) * 140;
+            }
+          }
+          saveState();
+          syncTimerControls();
+        }
+
+        const isLocked = rem <= 0;
+        const isWarning = !isLocked && rem <= 10 * 60 * 1000;
+        countdownHud.classList.toggle('is-locked', isLocked);
+        countdownHud.classList.toggle('is-warning', isWarning);
+
+        if (isLocked) {
+          countdownLabel.textContent = 'STATUS // LOCKED';
+          countdownDigits.textContent = 'SUBMISSIONS LOCKED // 00:00:00';
+        } else {
+          countdownLabel.textContent = isWarning ? 'FINAL 10 MINUTES' : 'TIME REMAINING';
+          countdownDigits.textContent = formatHms(rem);
+        }
+      }
+
+      function setTimerDurationMs(ms) {
+        const clampedMs = Math.max(60000, ms);
+        state.timer.durationMs = clampedMs;
+        state.timer.remainingMs = clampedMs;
+        state.timer.targetEndTs = state.timer.running ? Date.now() + clampedMs : 0;
+        state.timer.lockedFired = false;
+        saveState();
+        syncTimerControls();
+        renderTimerTick();
+      }
+
+      toggleTimerCheckbox.addEventListener('change', () => {
+        state.timer.visible = toggleTimerCheckbox.checked;
+        saveState();
+        renderTimerTick();
+      });
+
+      function applyTimerInputs() {
+        const h = clamp(parseInt(timerHoursInput.value, 10) || 0, 0, 99);
+        const m = clamp(parseInt(timerMinutesInput.value, 10) || 0, 0, 59);
+        const ms = (h * 60 + m) * 60 * 1000;
+        if (ms > 0) setTimerDurationMs(ms);
+      }
+
+      timerHoursInput.addEventListener('change', applyTimerInputs);
+      timerMinutesInput.addEventListener('change', applyTimerInputs);
+
+      timerPresetBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const hrs = Number(btn.dataset.presetHours) || 24;
+          setTimerDurationMs(hrs * 3600 * 1000);
+        });
+      });
+
+      timerStartPauseBtn.addEventListener('click', () => {
+        if (state.timer.running) {
+          state.timer.remainingMs = getTimerRemainingMs();
+          state.timer.running = false;
+          state.timer.targetEndTs = 0;
+        } else {
+          if (state.timer.remainingMs <= 0) {
+            state.timer.remainingMs = state.timer.durationMs;
+            state.timer.lockedFired = false;
+          }
+          state.timer.targetEndTs = Date.now() + state.timer.remainingMs;
+          state.timer.running = true;
+        }
+        saveState();
+        syncTimerControls();
+        renderTimerTick();
+      });
+
+      timerResetBtn.addEventListener('click', () => {
+        state.timer.running = false;
+        state.timer.targetEndTs = 0;
+        state.timer.remainingMs = state.timer.durationMs;
+        state.timer.lockedFired = false;
+        saveState();
+        syncTimerControls();
+        renderTimerTick();
+      });
+
+      syncTimerControls();
+      renderTimerTick();
+      setInterval(renderTimerTick, 250);
+
+      // ================= LIVE COMMIT LEADERBOARD =================
+      function syncLeaderboardUi() {
+        leaderboardHud.classList.toggle('is-hidden', !state.showLeaderboard);
+        toggleLeaderboardCheckbox.checked = state.showLeaderboard;
+        leaderboardQuickToggle.classList.toggle('is-active', state.showLeaderboard);
+        leaderboardQuickToggle.setAttribute('aria-pressed', String(state.showLeaderboard));
+      }
+
+      function renderLeaderboard() {
+        const prevTops = new Map();
+        for (const el of leaderboardListEl.children) {
+          if (el.dataset.teamId) {
+            prevTops.set(el.dataset.teamId, el.getBoundingClientRect().top);
+          }
+        }
+
+        const ranked = [...state.teams]
+          .sort((a, b) => (b.commitCount || 0) - (a.commitCount || 0))
+          .slice(0, 7);
+
+        leaderboardListEl.innerHTML = '';
+        ranked.forEach((team, idx) => {
+          const row = document.createElement('div');
+          const isLeader = idx === 0 && (team.commitCount || 0) > 0;
+          row.className = 'lb-row' + (isLeader ? ' is-leader' : '');
+          row.dataset.teamId = team.id;
+
+          const rank = document.createElement('span');
+          rank.className = 'lb-rank';
+          rank.textContent = `#${String(idx + 1).padStart(2, '0')}`;
+
+          const icon = document.createElement('span');
+          icon.className = 'lb-icon';
+          icon.innerHTML = iconMap.get(team.iconId)?.svg || ICON_DEFS[0].svg;
+
+          const name = document.createElement('span');
+          name.className = 'lb-name';
+          name.textContent = team.name;
+
+          const count = document.createElement('span');
+          count.className = 'lb-count';
+          count.textContent = `⚡ ${team.commitCount || 0}`;
+
+          row.append(rank, icon, name, count);
+          leaderboardListEl.appendChild(row);
+        });
+
+        // Smooth FLIP reordering animation
+        for (const el of leaderboardListEl.children) {
+          const oldTop = prevTops.get(el.dataset.teamId);
+          if (oldTop === undefined) continue;
+          const newTop = el.getBoundingClientRect().top;
+          const deltaY = oldTop - newTop;
+          if (Math.abs(deltaY) > 1) {
+            el.style.transition = 'none';
+            el.style.transform = `translateY(${deltaY}px)`;
+            requestAnimationFrame(() => {
+              el.style.transition = 'transform 0.38s cubic-bezier(0.22, 1, 0.36, 1)';
+              el.style.transform = 'translateY(0)';
+            });
+          }
+        }
+      }
+
+      toggleLeaderboardCheckbox.addEventListener('change', () => {
+        state.showLeaderboard = toggleLeaderboardCheckbox.checked;
+        syncLeaderboardUi();
+        saveState();
+      });
+
+      leaderboardQuickToggle.addEventListener('click', () => {
+        state.showLeaderboard = !state.showLeaderboard;
+        syncLeaderboardUi();
+        saveState();
+      });
+
+      syncLeaderboardUi();
+      renderLeaderboard();
+        renderTeamList();
+        syncTelemetryUi();
+        saveState();
+        if (repo) verifyTeamRepo(newTeam);
+      });
+
+      // Bulk Import Modal
+      openBulkModalBtn.addEventListener('click', () => {
+        bulkTextarea.value = state.teams
+          .map((t) => (t.repo ? `${t.name} | ${t.repo}` : t.name))
+          .join('\n');
+        bulkModal.showModal();
+      });
+
+      closeBulkModalBtn.addEventListener('click', () => bulkModal.close());
+      bulkModal.addEventListener('click', (e) => {
+        if (e.target === bulkModal) bulkModal.close();
+      });
+
+      function parseBulkEntries() {
+        return bulkTextarea.value
+          .split(/\r?\n/)
+          .map((line) => line.trim())
+          .filter(Boolean)
+          .slice(0, 100)
+          .map((line) => {
+            const [rawName, rawRepo] = line.split('|');
+            return {
+              name: (rawName || '').trim().slice(0, 28),
+              repo: parseGitHubRepo(rawRepo || '')
+            };
+          })
+          .filter((entry) => Boolean(entry.name));
+      }
+
+      bulkReplaceBtn.addEventListener('click', () => {
+        const entries = parseBulkEntries();
+        if (entries.length === 0) return;
+        state.teams = entries.map((entry, i) => ({
+          id: `team-${Date.now()}-${i}`,
+          name: entry.name,
+          iconId: ICON_DEFS[i % ICON_DEFS.length].id,
+          repo: entry.repo,
+          commitCount: 0,
+          lastSha: ''
+        }));
+        repoStatuses.clear();
+        highlightedId = null;
+        bodies.clear();
+        syncBodies();
+        spawnBurst(width / 2, height / 2, 220);
+        renderTeamList();
+        syncTelemetryUi();
+        saveState();
+        bulkModal.close();
+        state.teams.filter((t) => t.repo).slice(0, 5).forEach((t) => pollTeamRepo(t));
+      });
+
+      bulkAppendBtn.addEventListener('click', () => {
+        const entries = parseBulkEntries();
+        if (entries.length === 0) return;
+        const startIdx = state.teams.length;
+        const added = [];
+        entries.forEach((entry, i) => {
+          const team = {
+            id: `team-${Date.now()}-${startIdx + i}`,
+            name: entry.name,
+            iconId: ICON_DEFS[(startIdx + i) % ICON_DEFS.length].id,
+            repo: entry.repo,
+            commitCount: 0,
+            lastSha: ''
+          };
+          state.teams.push(team);
+          added.push(team);
+        });
+        syncBodies();
+        spawnBurst(width / 2, height / 2, 160);
+        renderTeamList();
+        syncTelemetryUi();
+        saveState();
+        bulkModal.close();
+        added.filter((t) => t.repo).slice(0, 5).forEach((t) => pollTeamRepo(t));
+      });
+
+      resetDefaultsBtn.addEventListener('click', () => {
+        state.teams = makeDefaultTeams();
+        repoStatuses.clear();
+        highlightedId = null;
+        bodies.clear();
+        syncBodies();
+        spawnBurst(width / 2, height / 2, 220);
+        renderTeamList();
+        syncTelemetryUi();
+        saveState();
+        bulkModal.close();
+      });
+    })();
+  </script>
+</body>
+</html>

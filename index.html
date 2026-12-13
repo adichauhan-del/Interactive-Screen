@@ -697,6 +697,11 @@
       box-shadow: 0 0 8px rgba(245, 158, 11, 0.7);
     }
 
+    .status-dot.is-empty {
+      background: #fbbf24;
+      box-shadow: 0 0 8px rgba(0, 255, 102, 0.55);
+    }
+
     .status-dot.is-error {
       background: #ef4444;
       box-shadow: 0 0 8px rgba(239, 68, 68, 0.7);
@@ -776,6 +781,13 @@
       color: #fbbf24;
       background: rgba(120, 53, 15, 0.35);
       border: 1px solid rgba(245, 158, 11, 0.45);
+    }
+
+    .repo-feedback-badge.is-empty {
+      display: inline-flex;
+      color: #fde68a;
+      background: linear-gradient(90deg, rgba(120, 53, 15, 0.35) 0%, rgba(6, 78, 59, 0.42) 100%);
+      border: 1px solid rgba(245, 158, 11, 0.65);
     }
 
     .repo-feedback-badge.is-error {
@@ -1661,7 +1673,8 @@
             iconId: ICON_DEFS[(i - 1) % ICON_DEFS.length].id,
             repo: '',
             commitCount: 0,
-            lastSha: ''
+            lastSha: '',
+            awaitingFirstCommit: false
           });
         }
         return list;
@@ -1724,7 +1737,8 @@
                   iconId: iconMap.has(t.iconId) ? t.iconId : ICON_DEFS[idx % ICON_DEFS.length].id,
                   repo: parseGitHubRepo(t.repo || ''),
                   commitCount: Math.max(0, Number(t.commitCount) || 0),
-                  lastSha: typeof t.lastSha === 'string' ? t.lastSha : ''
+                  lastSha: typeof t.lastSha === 'string' ? t.lastSha : null,
+                  awaitingFirstCommit: Boolean(t.awaitingFirstCommit)
                 }))
               : makeDefaultTeams()
           };
@@ -3277,6 +3291,21 @@
             { headers: buildGitHubHeaders(), cache: 'no-store' }
           );
 
+          if (res.status === 409) {
+            team.lastSha = null;
+            team.awaitingFirstCommit = true;
+            saveState();
+            repoStatuses.set(team.id, {
+              status: 'empty',
+              detail: `Connected: ${team.repo} (Empty — Waiting for 1st push)`,
+              badgeText: 'Connected · Empty Repo (Waiting for 1st push)'
+            });
+            updateTeamStatusDot(team.id);
+            pulseNodeConfirmation(team.id);
+            syncTelemetryUi();
+            return;
+          }
+
           if (!res.ok) {
             const errMsg = formatGitHubError(res, team.repo);
             if (res.status === 403 || res.status === 429) {
@@ -3294,6 +3323,7 @@
           const shortSha = latestSha ? latestSha.slice(0, 7) : 'empty';
           if (latestSha && !team.lastSha) {
             team.lastSha = latestSha;
+            team.awaitingFirstCommit = false;
             saveState();
           }
 
@@ -3343,6 +3373,19 @@
             return;
           }
 
+          if (res.status === 409) {
+            team.lastSha = null;
+            team.awaitingFirstCommit = true;
+            saveState();
+            repoStatuses.set(team.id, {
+              status: 'empty',
+              detail: `Connected: ${team.repo} (Empty — Waiting for 1st push)`,
+              badgeText: 'Connected · Empty Repo (Waiting for 1st push)'
+            });
+            updateTeamStatusDot(team.id);
+            return;
+          }
+
           if (!res.ok) {
             const errMsg = formatGitHubError(res, team.repo);
             repoStatuses.set(team.id, { status: 'error', detail: errMsg, badgeText: errMsg });
@@ -3363,6 +3406,16 @@
           updateTeamStatusDot(team.id);
 
           if (!latestSha) return;
+
+          if (team.awaitingFirstCommit) {
+            team.awaitingFirstCommit = false;
+            team.lastSha = latestSha;
+            const rawMsg = latest.commit?.message || 'Initial commit pushed';
+            const firstLine = rawMsg.split(/\r?\n/)[0].trim();
+            const author = latest.author?.login || latest.commit?.author?.name || 'developer';
+            triggerCommitEffect(team, firstLine, author, 1);
+            return;
+          }
 
           if (!team.lastSha) {
             // Silent baseline capture on initial load
@@ -3535,6 +3588,7 @@
               if (team.repo) {
                 team.repo = '';
                 team.lastSha = '';
+                team.awaitingFirstCommit = false;
                 saveState();
                 syncTelemetryUi();
               }
@@ -3548,6 +3602,7 @@
               if (team.repo) {
                 team.repo = '';
                 team.lastSha = '';
+                team.awaitingFirstCommit = false;
                 saveState();
                 syncTelemetryUi();
               }
@@ -3565,6 +3620,7 @@
             if (changed) {
               team.repo = normalized;
               team.lastSha = '';
+              team.awaitingFirstCommit = false;
               saveState();
               syncTelemetryUi();
             }
